@@ -52,6 +52,7 @@
  "ann_christian_bert": "-0.061 \u00b1 0.023",
  "ann_christian_bert_ctrl": "+0.018 \u00b1 0.046",
  "mitigation_backends": "lr",
+ "mit_lr_seeds": "5",
  "mit_lr_gapdiff": "-0.004 \u00b1 0.003",
  "mit_lr_white": {
   "pooled": "0.174 \u00b1 0.015",

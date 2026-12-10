@@ -6,7 +6,7 @@ is typed by hand:
 ```bash
 cd paper
 python make_assets.py    # tables (generated/*.md), figures (figures/*.png), numbers (generated/numbers.json)
-python build_paper.py    # paper.rendered.md and paper.docx (needs: pip install python-docx matplotlib scipy pandas)
+python build_paper.py    # ieee/paper.tex, paper.docx and paper.rendered.md (needs: pip install python-docx matplotlib scipy pandas)
 ```
 
 The paper reports all 13 target groups (`HIDE` in `make_assets.py` is empty). The public website hides two of them.
@@ -18,3 +18,12 @@ The paper reports all 13 target groups (`HIDE` in `make_assets.py` is empty). Th
   once `research/outputs/mitigation/bert_*.csv` exists; then add the paragraph and update the abstract).
 - Finish the literature review (see `../research/LITERATURE.md`). Read Al Kuwatly et al. 2020 in full.
 - Check the format your instructor requires; this draft is plain Markdown/Word, not a conference template.
+
+## IEEE format
+- `ieee/paper.tex` uses the standard `IEEEtran` conference class (two columns, numbered citations, Roman-numeral
+  sections). Upload the whole `ieee/` folder to Overleaf (or compile with `pdflatex` twice). No LaTeX compiler was available
+  where it was generated, so it has been linted (balanced braces and environments, ASCII only, all citations present) but
+  **not compiled**; expect to fix small things on first compile.
+- `paper.docx` is a two-column Word approximation of the IEEE look (Times, Roman headings, wide tables in a single-column
+  band). If sir requires the official Word template, paste the text into it.
+- The affiliation line is empty: set `AFFILIATION` in `build_paper.py`.

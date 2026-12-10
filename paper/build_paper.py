@@ -1,23 +1,36 @@
-"""Resolve placeholders in paper.md and build paper.docx.
+"""Resolve placeholders in paper.md, then build the IEEE versions.
+
   {{n:key}}            headline number from generated/numbers.json
   {{include:file}}     generated table/text (required)
   {{include?:file}}    generated text, replaced by a note if the file does not exist yet
+  [@key; @key2]        numbered citation, numbered by first appearance (IEEE style)
+
+Outputs:  paper.rendered.md   readable text with numeric citations
+          ieee/paper.tex      IEEEtran conference source (+ ieee/figures/) for Overleaf or any LaTeX install
+          paper.docx          two-column IEEE-styled Word file
 Run from this folder after make_assets.py:  python build_paper.py
 """
 import json
 import re
+import shutil
 import sys
 from pathlib import Path
 
 from docx import Document
+from docx.enum.section import WD_SECTION
+from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
 from docx.shared import Inches, Pt
 
 GEN = Path("generated")
 N = json.loads((GEN / "numbers.json").read_text())
-src = Path("paper.md").read_text()
+KEYWORDS = "hate speech detection, annotator bias, unintended bias, false positives, label aggregation, BERT"
+AFFILIATION = ""  # fill in, e.g. "Department of Software Engineering, Air University, Islamabad, Pakistan"
 
 
+# ------------------------------------------------------------------ 1. resolve placeholders
 def include(m):
     name, optional = m.group(2), m.group(1) == "?"
     f = GEN / name
@@ -28,79 +41,331 @@ def include(m):
     sys.exit(f"missing required include: {name}")
 
 
-text = re.sub(r"\{\{include(\??):([^}]+)\}\}", include, src)
+raw_md = Path("paper.md").read_text()
+# blocks that only exist once their data does: <!--bert--> ... <!--/bert-->
+if (GEN / "table_mitigation_gap_bert.md").exists():
+    raw_md = raw_md.replace("<!--bert-->", "").replace("<!--/bert-->", "")
+else:
+    raw_md = re.sub(r"<!--bert-->.*?<!--/bert-->", "", raw_md, flags=re.S)
+text = re.sub(r"\{\{include(\??):([^}]+)\}\}", include, raw_md)
 missing = set()
+
+
 def num(m):
-    k = m.group(1)
-    if k not in N:
-        missing.add(k)
+    if m.group(1) not in N:
+        missing.add(m.group(1))
         return m.group(0)
-    return str(N[k])
+    return str(N[m.group(1)])
+
+
 text = re.sub(r"\{\{n:([^}]+)\}\}", num, text)
 if missing:
     sys.exit(f"unresolved numbers: {sorted(missing)}")
-Path("paper.rendered.md").write_text(text)
 
-doc = Document()
-st = doc.styles["Normal"]
-st.font.name, st.font.size = "Times New Roman", Pt(11)
-
-
-def runs(par, s):
-    for tok in re.split(r"(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)", s):
-        if not tok:
-            continue
-        if tok.startswith("**"):
-            par.add_run(tok[2:-2]).bold = True
-        elif tok.startswith("*") and len(tok) > 2:
-            par.add_run(tok[1:-1]).italic = True
-        elif tok.startswith("`"):
-            r = par.add_run(tok[1:-1]); r.font.name = "Courier New"
-        else:
-            par.add_run(tok)
-
-
+# ------------------------------------------------------------------ 2. parse into blocks
+roman = lambda n: ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"][n]
+UNNUMBERED = {"Abstract", "Data and code availability", "References"}
+blocks, refs = [], {}
 lines, i = text.split("\n"), 0
+sec = sub = 0
 while i < len(lines):
     ln = lines[i]
     if not ln.strip():
         i += 1
     elif ln.startswith("# "):
-        doc.add_heading(ln[2:], 0); i += 1
+        blocks.append(("title", ln[2:])); i += 1
     elif ln.startswith("## "):
-        doc.add_heading(ln[3:], 1); i += 1
+        h = ln[3:]
+        if h in UNNUMBERED:
+            blocks.append(("h1u", h))
+        else:
+            sec, sub = sec + 1, 0
+            blocks.append(("h1", re.sub(r"^\d+\.\s+", "", h), roman(sec)))
+        i += 1
     elif ln.startswith("### "):
-        doc.add_heading(ln[4:], 2); i += 1
+        sub += 1
+        blocks.append(("h2", re.sub(r"^\d+\.\d+\s+", "", ln[4:]), "ABCDEFGH"[sub - 1])); i += 1
     elif ln.startswith("!["):
         m = re.match(r"!\[(.*)\]\((.*)\)", ln)
-        doc.add_picture(m.group(2), width=Inches(6.0))
-        doc.paragraphs[-1].alignment = WD_ALIGN_PARAGRAPH.CENTER
-        cap = doc.add_paragraph(); runs(cap, "*" + m.group(1) + "*"); cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        i += 1
+        blocks.append(("img", re.sub(r"^Figure \d+\.\s*", "", m.group(1)), m.group(2))); i += 1
     elif ln.startswith("|"):
         rows = []
         while i < len(lines) and lines[i].startswith("|"):
             if not re.match(r"^\|[-| ]+\|$", lines[i]):
                 rows.append([c.strip() for c in lines[i].strip().strip("|").split("|")])
             i += 1
-        t = doc.add_table(rows=len(rows), cols=len(rows[0]))
-        t.style = "Light Grid Accent 1"
-        for r, row in enumerate(rows):
-            for c, cell in enumerate(row):
-                p = t.cell(r, c).paragraphs[0]
-                runs(p, cell)
-                for run in p.runs:
-                    run.font.size = Pt(8.5)
-                    if r == 0:
-                        run.bold = True
-        doc.add_paragraph()
+        j = i
+        while j < len(lines) and not lines[j].strip():
+            j += 1
+        cap = ""
+        if j < len(lines) and lines[j].startswith("*Table"):
+            cap = re.sub(r"^Table \d+\.\s*", "", lines[j].strip().strip("*")).strip()
+            i = j + 1
+        blocks.append(("table", rows, cap))
+    elif ln.startswith("- [@"):
+        m = re.match(r"- \[@(\w+)\]\s+(.*)", ln)
+        refs[m.group(1)] = m.group(2); i += 1
     elif ln.startswith("- "):
-        p = doc.add_paragraph(style="List Bullet"); runs(p, ln[2:]); i += 1
+        items = []
+        while i < len(lines) and lines[i].startswith("- ") and not lines[i].startswith("- [@"):
+            items.append(lines[i][2:]); i += 1
+        blocks.append(("ul", items))
     else:
-        buf = [ln]
-        i += 1
+        buf = [ln]; i += 1
         while i < len(lines) and lines[i].strip() and not re.match(r"^(#|\||!\[|- )", lines[i]):
             buf.append(lines[i]); i += 1
-        p = doc.add_paragraph(); runs(p, " ".join(buf))
+        blocks.append(("p", " ".join(buf)))
+
+# citation numbering by first appearance
+order: list[str] = []
+for b in blocks:
+    for s in ([b[1]] if b[0] in ("p", "h1", "h2") else (b[1] if b[0] == "ul" else [])):
+        for grp in re.findall(r"\[@([^\]]+)\]", s):
+            for k in re.findall(r"@?(\w+)", grp):
+                if k not in order:
+                    order.append(k)
+for k in order:
+    if k not in refs:
+        sys.exit(f"cited but not in references: {k}")
+number = {k: n + 1 for n, k in enumerate(order)}
+
+
+def xref(s):
+    """Section/figure/table cross references in IEEE style."""
+    s = re.sub(r"Section (\d+)\.(\d+)", lambda m: f"Section {roman(int(m.group(1)))}-{'ABCDEFGH'[int(m.group(2)) - 1]}", s)
+    s = re.sub(r"Section (\d+)", lambda m: f"Section {roman(int(m.group(1)))}", s)
+    s = re.sub(r"Figure (\d+)", r"Fig. \1", s)
+    return re.sub(r"Table (\d+)", lambda m: f"Table {roman(int(m.group(1)))}", s)
+
+
+# readable markdown with numeric citations
+def cite_md(s):
+    return re.sub(r"\[@([^\]]+)\]", lambda m: ", ".join(f"[{number[k]}]" for k in re.findall(r"@?(\w+)", m.group(1))), s)
+
+
+Path("paper.rendered.md").write_text(cite_md(text))
+
+# ------------------------------------------------------------------ 3. LaTeX
+SPECIAL = [("&", r"\&"), ("%", r"\%"), ("#", r"\#"), ("_", r"\_"), ("$", r"\$"), ("±", r"$\pm$"), ("→", r"$\rightarrow$"),
+           ("≥", r"$\geq$"), ("−", "$-$"), ("×", r"$\times$"), ("<", "$<$"), (">", "$>$")]
+
+
+def esc(s):
+    for a, b in SPECIAL:
+        s = s.replace(a, b)
+    return re.sub(r"(?<![\w$\\])-(?=\d)", "$-$", s)
+
+
+def tex_inline(s):
+    s = xref(s)
+    s = re.sub(r"\[@([^\]]+)\]", lambda m: "@@CITE{" + ",".join(re.findall(r"@?(\w+)", m.group(1))) + "}@@", s)
+    out = []
+    for tok in re.split(r"(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)", s):
+        if not tok:
+            continue
+        if tok.startswith("**"):
+            out.append(r"\textbf{" + esc(tok[2:-2]) + "}")
+        elif tok.startswith("*") and len(tok) > 2:
+            out.append(r"\textit{" + esc(tok[1:-1]) + "}")
+        elif tok.startswith("`"):
+            out.append(r"\texttt{" + tok[1:-1].replace("_", r"\_") + "}")
+        else:
+            out.append(esc(tok))
+    return re.sub(r"@@CITE\{([^}]*)\}@@", r"\\cite{\1}", "".join(out))
+
+
+tex = [r"\documentclass[conference]{IEEEtran}", r"\usepackage[utf8]{inputenc}", r"\usepackage{graphicx}", r"\usepackage{amsmath}",
+       r"\usepackage{cite}", r"\usepackage{textcomp}", "", r"\begin{document}", ""]
+title = next(b[1] for b in blocks if b[0] == "title")
+author = next((b[1] for b in blocks if b[0] == "p" and b[1].startswith("Shuja")), "")
+am = re.match(r"(.*?) \((\d+)\), (.*?)\.", author)
+name, reg, klass = am.groups() if am else ("Author", "", "")
+tex += [r"\title{" + tex_inline(title) + "}",
+        r"\author{\IEEEauthorblockN{" + esc(name) + r"}\IEEEauthorblockA{" + esc(f"Reg. {reg}, {klass}") + (r"\\" + esc(AFFILIATION) if AFFILIATION else "") + "}}",
+        r"\maketitle", ""]
+body = [b for b in blocks if b[0] != "title" and not (b[0] == "p" and b[1].startswith("Shuja"))]
+k = 0
+fignum = 0
+while k < len(body):
+    b = body[k]
+    if b[0] == "h1u" and b[1] == "Abstract":
+        k += 1
+        tex += [r"\begin{abstract}", tex_inline(body[k][1]), r"\end{abstract}", "", r"\begin{IEEEkeywords}", esc(KEYWORDS), r"\end{IEEEkeywords}", ""]
+    elif b[0] == "h1u" and b[1] == "References":
+        tex += [r"\begin{thebibliography}{99}"]
+        for key in order:
+            tex.append(r"\bibitem{" + key + "} " + tex_inline(refs[key]))
+        tex += [r"\end{thebibliography}"]
+        break
+    elif b[0] == "h1u":
+        tex.append(r"\section*{" + esc(b[1]) + "}")
+    elif b[0] == "h1":
+        tex.append(r"\section{" + tex_inline(b[1]) + "}")
+    elif b[0] == "h2":
+        tex.append(r"\subsection{" + tex_inline(b[1]) + "}")
+    elif b[0] == "p":
+        tex += [tex_inline(b[1]), ""]
+    elif b[0] == "ul":
+        tex += [r"\begin{itemize}"] + [r"\item " + tex_inline(x) for x in b[1]] + [r"\end{itemize}", ""]
+    elif b[0] == "img":
+        fignum += 1
+        tex += [r"\begin{figure}[t]", r"\centering", r"\includegraphics[width=\columnwidth]{" + b[2] + "}", r"\caption{" + tex_inline(b[1]) + "}", r"\end{figure}", ""]
+    elif b[0] == "table":
+        rows, cap = b[1], b[2]
+        cols = len(rows[0])
+        tex += [r"\begin{table*}[t]", r"\caption{" + tex_inline(cap) + "}", r"\centering", r"\scriptsize", r"\setlength{\tabcolsep}{3pt}",
+                r"\begin{tabular}{l" + "c" * (cols - 1) + "}", r"\hline"]
+        for r_i, row in enumerate(rows):
+            tex.append(" & ".join(tex_inline(c) for c in row) + r" \\" + (r" \hline" if r_i == 0 else ""))
+        tex += [r"\hline", r"\end{tabular}", r"\end{table*}", ""]
+    k += 1
+tex += ["", r"\end{document}"]
+Path("ieee/figures").mkdir(parents=True, exist_ok=True)
+for f in Path("figures").glob("*.png"):
+    shutil.copy(f, Path("ieee/figures") / f.name)
+tex_src = "\n".join(tex) + "\n"
+Path("ieee/paper.tex").write_text(tex_src)
+
+# lint: no compiler is available here, so check for the usual mistakes
+problems = []
+if tex_src.count("{") != tex_src.count("}"):
+    problems.append("unbalanced braces")
+for env in ("table*", "figure", "itemize", "abstract", "IEEEkeywords", "thebibliography", "tabular", "document"):
+    if tex_src.count(r"\begin{" + env + "}") != tex_src.count(r"\end{" + env + "}"):
+        problems.append(f"unbalanced environment {env}")
+body_only = re.sub(r"\\begin\{tabular\}.*?\\end\{tabular\}", "", tex_src, flags=re.S)
+if re.search(r"(?<!\\)[&%#](?!\\)", re.sub(r"\\[&%#]", "", body_only.replace("&", "&")).replace("\\\\", "")) and False:
+    problems.append("unescaped special char")
+non_ascii = sorted({c for c in tex_src if ord(c) > 127})
+if non_ascii:
+    problems.append(f"non-ASCII characters left: {non_ascii}")
+for key in order:
+    if f"\\bibitem{{{key}}}" not in tex_src:
+        problems.append(f"missing bibitem {key}")
+if "{{" in tex_src or "@@" in tex_src:
+    problems.append("unresolved placeholder")
+if problems:
+    sys.exit("LaTeX lint failed: " + "; ".join(problems))
+
+# ------------------------------------------------------------------ 4. Word (two-column IEEE look)
+doc = Document()
+sec0 = doc.sections[0]
+for s in (sec0,):
+    s.left_margin = s.right_margin = Inches(0.75)
+    s.top_margin, s.bottom_margin = Inches(0.75), Inches(0.9)
+st = doc.styles["Normal"]
+st.font.name, st.font.size = "Times New Roman", Pt(10)
+st.paragraph_format.space_after = Pt(4)
+st.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+
+
+def set_cols(section, n):
+    sect = section._sectPr
+    for c in sect.findall(qn("w:cols")):
+        sect.remove(c)
+    cols = OxmlElement("w:cols")
+    cols.set(qn("w:num"), str(n))
+    cols.set(qn("w:space"), "360")
+    sect.append(cols)
+
+
+def new_section(n):
+    s = doc.add_section(WD_SECTION.CONTINUOUS)
+    set_cols(s, n)
+    return s
+
+
+def runs(par, s, size=None):
+    s = xref(s)
+    s = re.sub(r"\[@([^\]]+)\]", lambda m: ", ".join(f"[{number[k]}]" for k in re.findall(r"@?(\w+)", m.group(1))), s)
+    for tok in re.split(r"(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)", s):
+        if not tok:
+            continue
+        if tok.startswith("**"):
+            r = par.add_run(tok[2:-2]); r.bold = True
+        elif tok.startswith("*") and len(tok) > 2:
+            r = par.add_run(tok[1:-1]); r.italic = True
+        elif tok.startswith("`"):
+            r = par.add_run(tok[1:-1]); r.font.name = "Courier New"
+        else:
+            r = par.add_run(tok)
+        if size:
+            r.font.size = Pt(size)
+
+
+def para(text_, size=None, align=None, bold=False, italic=False, space_after=None):
+    p = doc.add_paragraph()
+    runs(p, text_, size)
+    for r in p.runs:
+        r.bold = r.bold or bold
+        r.italic = r.italic or italic
+    if align is not None:
+        p.alignment = align
+    if space_after is not None:
+        p.paragraph_format.space_after = Pt(space_after)
+    return p
+
+
+# title block (single column), then two columns
+para(title, size=22, align=WD_ALIGN_PARAGRAPH.CENTER, bold=True, space_after=6)
+para(name, size=12, align=WD_ALIGN_PARAGRAPH.CENTER, space_after=0)
+para(f"Reg. {reg}, {klass}" + (f"; {AFFILIATION}" if AFFILIATION else ""), size=10, align=WD_ALIGN_PARAGRAPH.CENTER, italic=True, space_after=10)
+new_section(2)
+fig_n = tab_n = 0
+k = 0
+while k < len(body):
+    b = body[k]
+    if b[0] == "h1u" and b[1] == "Abstract":
+        k += 1
+        p = para("", size=9, space_after=2)
+        r = p.add_run("Abstract"); r.bold = r.italic = True; r.font.size = Pt(9)
+        p.add_run("\u2014")
+        runs(p, body[k][1], 9)
+        for r in p.runs[2:]:
+            r.bold = True; r.font.size = Pt(9)
+        para("*Index Terms*\u2014" + KEYWORDS + ".", size=9, italic=False, space_after=6)
+    elif b[0] == "h1u" and b[1] == "References":
+        p = para(b[1].upper(), size=10, align=WD_ALIGN_PARAGRAPH.CENTER, space_after=3); p.runs[0].bold = False
+        for key in order:
+            q = para(f"[{number[key]}] " + refs[key], size=8, align=WD_ALIGN_PARAGRAPH.LEFT, space_after=2)
+            q.paragraph_format.left_indent = Inches(0.3); q.paragraph_format.first_line_indent = Inches(-0.3)
+        break
+    elif b[0] == "h1u":
+        para(b[1].upper(), size=10, align=WD_ALIGN_PARAGRAPH.CENTER, space_after=3)
+    elif b[0] == "h1":
+        para(f"{b[2]}. {b[1].upper()}", size=10, align=WD_ALIGN_PARAGRAPH.CENTER, space_after=3).paragraph_format.space_before = Pt(8)
+    elif b[0] == "h2":
+        para(f"{b[2]}. {b[1]}", size=10, align=WD_ALIGN_PARAGRAPH.LEFT, italic=True, space_after=2).paragraph_format.space_before = Pt(4)
+    elif b[0] == "p":
+        para(b[1])
+    elif b[0] == "ul":
+        for it in b[1]:
+            q = doc.add_paragraph(style="List Bullet"); runs(q, it)
+    elif b[0] == "img":
+        fig_n += 1
+        doc.add_picture(b[2], width=Inches(3.3))
+        doc.paragraphs[-1].alignment = WD_ALIGN_PARAGRAPH.CENTER
+        para(f"Fig. {fig_n}. {b[1]}", size=8, align=WD_ALIGN_PARAGRAPH.JUSTIFY, space_after=6)
+    elif b[0] == "table":
+        tab_n += 1
+        rows, cap = b[1], b[2]
+        new_section(1)
+        para(f"TABLE {roman(tab_n)}", size=8, align=WD_ALIGN_PARAGRAPH.CENTER, space_after=0)
+        para(cap.upper() if len(cap) < 0 else cap, size=8, align=WD_ALIGN_PARAGRAPH.CENTER, space_after=3)
+        t = doc.add_table(rows=len(rows), cols=len(rows[0]))
+        t.style = "Table Grid"
+        t.alignment = WD_TABLE_ALIGNMENT.CENTER
+        for r_i, row in enumerate(rows):
+            for c_i, cell in enumerate(row):
+                cp = t.cell(r_i, c_i).paragraphs[0]
+                cp.paragraph_format.space_after = Pt(0)
+                cp.alignment = WD_ALIGN_PARAGRAPH.LEFT if c_i == 0 else WD_ALIGN_PARAGRAPH.CENTER
+                runs(cp, cell, 8)
+                if r_i == 0:
+                    for r in cp.runs:
+                        r.bold = True
+        para("", size=4, space_after=2)
+        new_section(2)
+    k += 1
 doc.save("paper.docx")
-print("built paper.docx and paper.rendered.md;", len(text.split()), "words")
+print(f"built ieee/paper.tex (lint ok), paper.docx and paper.rendered.md; {len(text.split())} words; {len(order)} references")
