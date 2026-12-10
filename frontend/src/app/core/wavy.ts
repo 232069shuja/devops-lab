@@ -6,7 +6,7 @@ import { Component, computed, input } from '@angular/core';
   template: `
     @for (w of words(); track $index) {
       <span class="w">@for (c of w.chars; track $index) {<span class="c" [style.--n]="w.at + $index">{{ c }}</span>}</span>
-      @if (!$last) { <span class="sp"> </span> }
+      @if (!$last) { <span class="sp">{{ ' ' }}</span> }
     }
   `,
   styles: [`:host { display: inline; }`],
