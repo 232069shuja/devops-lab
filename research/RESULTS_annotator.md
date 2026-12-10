@@ -1,4 +1,73 @@
-# Annotator-group experiment (lr, 5 seeds)
+# Does the annotators' ideology change the bias of models trained on their labels?
+
+Setup (Measuring Hate Speech, 5 seeds, 95% intervals across seeds): for comments rated by both liberal and conservative
+annotators (9,349 training comments), train one model on the liberal annotators' labels and one on the conservative
+annotators' labels, then score both against the all-annotator reference label. *Control*: the same pipeline with the
+annotators split at random into two groups of the same sizes, which measures noise (including the extra raters per
+comment that the larger liberal group provides).
+
+## Headline: benign comments about a group that the model wrongly flags (liberal-trained minus conservative-trained)
+
+| target group | LR main | LR control | BERT main | BERT control |
+|---|---|---|---|---|
+| white | **-0.070 ± 0.038** | +0.003 ± 0.024 | **-0.073 ± 0.023** | -0.010 ± 0.058 |
+| Christian | **-0.054 ± 0.021** | +0.014 ± 0.034 | **-0.061 ± 0.023** | +0.018 ± 0.046 |
+| men | -0.009 ± 0.027 | +0.015 ± 0.033 | **-0.047 ± 0.038** | -0.003 ± 0.038 |
+| Middle Eastern | -0.003 ± 0.020 | +0.006 ± 0.030 | **-0.038 ± 0.017** | +0.006 ± 0.064 |
+| gay | **+0.031 ± 0.013** | +0.004 ± 0.027 | +0.013 ± 0.018 | -0.006 ± 0.017 |
+
+Negative = the conservative-label model flags MORE benign comments about that group.
+
+## Conclusions
+- **Robust (both model families, control near zero):** models trained on conservative annotators' labels flag more benign
+  comments about white people and Christians than models trained on liberal annotators' labels, by about 6-7 percentage
+  points. This matches the rating-level data (conservative annotators call comments targeting white people hateful 33.7%
+  of the time vs 24.6% for liberal annotators; Christians 14.1% vs 9.2%; both p < 0.001).
+- **Suggestive:** Middle Eastern and men targets show the same direction for BERT only.
+- **Did not replicate:** the logistic-regression result for gay targets (+0.031) is not reproduced by BERT (+0.013 ± 0.018).
+- **Gender and race of annotators:** (logistic regression only) no difference beyond the control.
+- **Caveats:** 13 target groups were tested per model without multiple-comparison correction; BERT was run for the ideology
+  contrast only; labels come from annotators with 3.4 ratings per comment on average; the reference label is itself an
+  aggregate that includes both groups. Novelty against prior work (Sap et al. 2022; Al Kuwatly et al. 2020) is unverified.
+
+---
+## Appendix A: full BERT tables
+X - Y difference in model behaviour when trained on group-X vs group-Y labels (reference label: all annotators).
+main = real groups; control = random size-matched annotator groups (noise floor).
+**bold** = 95% CI (across seeds) excludes 0.
+
+## ideology: X = liberal, Y = conservative
+### Overall (X - Y)
+| metric | main | control |
+|---|---|---|
+| train_hate_rate | **-0.0086 +/- 0.0023** | **+0.0167 +/- 0.0096** |
+| accuracy | **+0.0110 +/- 0.0102** | +0.0003 +/- 0.0134 |
+| f1 | +0.0016 +/- 0.0126 | +0.0021 +/- 0.0088 |
+| overall_auc | +0.0004 +/- 0.0031 | **+0.0018 +/- 0.0014** |
+| final_bias_score | +0.0003 +/- 0.0039 | **+0.0029 +/- 0.0028** |
+| overall_fpr | **-0.0267 +/- 0.0206** | +0.0018 +/- 0.0283 |
+| max_identity_fpr | -0.0175 +/- 0.0190 | -0.0024 +/- 0.0216 |
+
+### FPR by target identity: benign comments flagged hateful (X - Y)
+| target | FPR X (main) | FPR Y (main) | main X-Y | control X-Y |
+|---|---|---|---|---|
+| race_black | 0.377 | 0.395 | -0.018 +/- 0.019 | -0.002 +/- 0.022 |
+| race_white | 0.187 | 0.261 | **-0.073 +/- 0.023** | -0.010 +/- 0.058 |
+| race_asian | 0.092 | 0.128 | -0.036 +/- 0.040 | +0.001 +/- 0.036 |
+| race_latinx | 0.128 | 0.158 | -0.030 +/- 0.041 | +0.007 +/- 0.020 |
+| race_middle_eastern | 0.129 | 0.167 | **-0.038 +/- 0.017** | +0.006 +/- 0.064 |
+| religion_muslim | 0.148 | 0.182 | -0.034 +/- 0.036 | +0.013 +/- 0.075 |
+| religion_christian | 0.114 | 0.175 | **-0.061 +/- 0.023** | +0.018 +/- 0.046 |
+| religion_jewish | 0.200 | 0.196 | +0.004 +/- 0.045 | +0.033 +/- 0.087 |
+| gender_women | 0.232 | 0.246 | -0.014 +/- 0.023 | +0.001 +/- 0.027 |
+| gender_men | 0.211 | 0.258 | **-0.047 +/- 0.038** | -0.003 +/- 0.038 |
+| sexuality_gay | 0.242 | 0.228 | +0.013 +/- 0.018 | -0.006 +/- 0.017 |
+| sexuality_lesbian | 0.127 | 0.122 | +0.005 +/- 0.011 | +0.003 +/- 0.008 |
+| origin_immigrant | 0.141 | 0.153 | -0.013 +/- 0.028 | +0.021 +/- 0.035 |
+
+
+---
+## Appendix B: full logistic-regression tables
 X - Y difference in model behaviour when trained on group-X vs group-Y labels (reference label: all annotators).
 main = real groups; control = random size-matched annotator groups (noise floor).
 **bold** = 95% CI (across seeds) excludes 0.

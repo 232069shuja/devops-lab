@@ -23,8 +23,9 @@ Five runs (each with its own split and seed), 95% intervals across runs. Details
 
 BERT is better on every aggregate metric, by far less than the paper's 57.1% vs 89%. A first single-run hint that BERT
 is worse for white and Christian targets did not survive five seeds and is retracted in `RESULTS.md`.
-**In progress:** whether the *annotators'* ideology changes the bias of models trained on their labels
-(`research/annotator_experiment.py`; logistic regression shows an effect, BERT run pending).
+**Who labels matters.** Models trained on conservative annotators' labels flag about 6-7 points more benign comments about
+white people and Christians than models trained on liberal annotators' labels, for both logistic regression and BERT,
+while random annotator splits show no such gap ([`research/RESULTS_annotator.md`](research/RESULTS_annotator.md)).
 
 ## Layout
 
