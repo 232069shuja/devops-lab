@@ -1,0 +1,47 @@
+"""Turn the 5-seed LR-vs-BERT results into the JSON the Findings page reads.
+Usage: python export_findings.py  (reads outputs/multiseed_*.csv, writes ../frontend/public/data/findings.json)"""
+import json
+from pathlib import Path
+
+import pandas as pd
+
+from aggregate import ci95
+
+OUT = Path("../frontend/public/data/findings.json")
+LABELS = {
+    "accuracy": "Accuracy", "f1": "F1", "overall_auc": "Overall AUC",
+    "pm_bpsn_auc": "Bias AUC (benign about a group vs hateful elsewhere)", "final_bias_score": "Final bias score",
+    "overall_fpr": "Benign comments flagged",
+}
+
+
+def pair(lr, bert):
+    return {"lr": ci95(lr), "bert": ci95(bert), "diff": ci95(bert.values - lr.values)}
+
+
+def main():
+    ov = pd.read_csv("outputs/multiseed_overall.csv")
+    per = pd.read_csv("outputs/multiseed_per_identity.csv")
+    seeds = sorted(ov.seed.unique())
+    overall = []
+    for col, label in LABELS.items():
+        w = ov.pivot(index="seed", columns="model", values=col)
+        overall.append({"metric": label, **pair(w["lr"], w["bert"])})
+    groups = []
+    for ident, sub in per.groupby("identity"):
+        f = sub.pivot(index="seed", columns="model", values="fpr")
+        b = sub.pivot(index="seed", columns="model", values="bpsn_auc")
+        groups.append({
+            "group": ident.replace("target_", "").replace("_", " "),
+            "fpr": pair(f["lr"], f["bert"]),
+            "bpsn": pair(b["lr"], b["bert"]),
+            "seeds_bert_higher_fpr": int((f["bert"] > f["lr"]).sum()),
+        })
+    data = {"seeds": [int(s) for s in seeds], "overall": overall, "groups": groups}
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(json.dumps(data, indent=1))
+    print("wrote", OUT, len(groups), "groups")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,3 @@
+# Optional: only needed for the BERT engine (see bert_engine.py)
+torch
+transformers

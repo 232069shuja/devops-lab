@@ -1,59 +1,18 @@
-# Frontend
+# Margin Notes (frontend)
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 21.2.28.
+Angular 21 single-page app: a hate-speech classifier you can read over the shoulder.
 
-## Development server
+- **Read**: type a sentence; words are marked by how hard the model leans on them.
+- **Probe**: swap identity terms into one sentence and compare scores (unintended bias, made visible).
+- **Findings**: the five-seed comparison of logistic regression vs fine-tuned BERT.
 
-To start a local development server, run:
-
-```bash
-ng serve
-```
-
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
-
-## Code scaffolding
-
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
+The logistic regression runs in the browser from `model/lr_model.json` (copied in by `npm run sync-model`,
+which `start` and `build` call automatically). Optionally point the **Engine** menu at the Flask API in `../backend`
+for server-side scoring and BERT.
 
 ```bash
-ng generate component component-name
+npm ci
+npm start        # http://localhost:4200
+npm test         # parity test: browser scorer vs scikit-learn
+npm run build
 ```
-
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
-
-```bash
-ng generate --help
-```
-
-## Building
-
-To build the project run:
-
-```bash
-ng build
-```
-
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
-
-## Running unit tests
-
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
-
-```bash
-ng test
-```
-
-## Running end-to-end tests
-
-For end-to-end (e2e) testing, run:
-
-```bash
-ng e2e
-```
-
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
-
-## Additional Resources
-
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.

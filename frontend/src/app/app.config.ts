@@ -1,9 +1,8 @@
 import { ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/core';
-import { provideHttpClient } from '@angular/common/http';
+import { provideRouter, withHashLocation } from '@angular/router';
+import { routes } from './app.routes';
 
+// Hash routing: GitHub Pages has no server-side fallback, so deep links must not hit the server.
 export const appConfig: ApplicationConfig = {
-  providers: [
-    provideBrowserGlobalErrorListeners(),
-    provideHttpClient(),
-  ]
+  providers: [provideBrowserGlobalErrorListeners(), provideRouter(routes, withHashLocation())],
 };

@@ -1,82 +1,105 @@
+"""Flask API for the hate-speech classifier: TF-IDF + logistic regression, optional BERT.
+
+Endpoints
+  GET  /health            liveness + which engines are loaded
+  POST /predict           {"text": str, "engine": "lr" | "bert"}   -> probability, flag, top terms (lr)
+  POST /probe             {"template": "I am a {group} person.", "groups": [...], "engine": ...}
+                          scores the template once per group, to expose identity-term bias
+Research prototype, not a moderation tool.
+"""
+import os
 from pathlib import Path
+
 from flask import Flask, jsonify, request
 from flask_cors import CORS
-import joblib
-import pandas as pd
+
+import bert_engine
+from lrmodel import LRModel
 
 BASE = Path(__file__).resolve().parent
-BUNDLE = joblib.load(BASE / "models/model_bundle.joblib")
-MODEL = BUNDLE["pipeline"]
-FEATURES = BUNDLE["features"]
-TASK = BUNDLE.get("task", "classification")
-CLASSES = BUNDLE.get("classes", ["Non-Toxic", "Toxic"])
+MODEL_PATH = Path(os.environ.get("LR_MODEL", BASE.parent / "model" / "lr_model.json"))
+MAX_TEXT = 5000
+MAX_GROUPS = 40
+ENGINES = ("lr", "bert")
+
+LR = LRModel.load(MODEL_PATH)
+BERT, BERT_STATUS = bert_engine.try_load()
 
 app = Flask(__name__)
 CORS(app)
+
+
+def bad_request(message, status=400):
+    return jsonify(error=message), status
+
+
+def score_many(engine, texts):
+    """-> list of probabilities, or raises LookupError if the engine is unavailable."""
+    if engine == "lr":
+        return [LR.predict(t)["probability"] for t in texts]
+    if BERT is None:
+        raise LookupError(BERT_STATUS)
+    return BERT.predict_many(texts)
 
 
 @app.get("/health")
 def health():
     return jsonify(
         status="ok",
-        features=len(FEATURES),
-        task=TASK,
-        feature_names=FEATURES,
-        classes=CLASSES,
+        engines={"lr": True, "bert": BERT is not None},
+        bert_status=BERT_STATUS,
+        model=LR.spec["trained_on"],
+        label=LR.spec["label"],
+        threshold=LR.threshold,
+        test_metrics=LR.spec["test_metrics"],
     )
 
 
 @app.post("/predict")
 def predict():
-    data = request.get_json(silent=True)
-    if not isinstance(data, dict):
-        return jsonify(error="Expected a JSON object"), 400
-
-    missing = [f for f in FEATURES if f not in data]
-    extra = [f for f in data if f not in FEATURES]
-    if missing or extra:
-        return (
-            jsonify(
-                error="Input schema mismatch", missing=missing, extra=extra
-            ),
-            400,
-        )
-
-    frame = pd.DataFrame([[data[f] for f in FEATURES]], columns=FEATURES)
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return bad_request("Send a JSON object like {\"text\": \"...\"}.")
+    text, engine = body.get("text"), body.get("engine", "lr")
+    if not isinstance(text, str):
+        return bad_request("'text' must be a string.")
+    if len(text) > MAX_TEXT:
+        return bad_request(f"'text' is limited to {MAX_TEXT} characters.", 413)
+    if engine not in ENGINES:
+        return bad_request(f"'engine' must be one of {list(ENGINES)}.")
+    if engine == "lr":
+        return jsonify(engine="lr", **LR.predict(text))
     try:
-        raw_pred = MODEL.predict(frame)[0]
-        prediction = (
-            raw_pred.item() if hasattr(raw_pred, "item") else int(raw_pred)
-        )
-        label = (
-            CLASSES[prediction]
-            if isinstance(prediction, int) and prediction < len(CLASSES)
-            else str(prediction)
-        )
+        (p,) = score_many("bert", [text])
+    except LookupError as exc:
+        return bad_request(f"BERT engine unavailable: {exc}", 503)
+    return jsonify(engine="bert", probability=p, flagged=p >= 0.5, threshold=0.5, top_terms=[])
 
-        result = {
-            "prediction": prediction,
-            "label": label,
-            "task": TASK,
-            "disclaimer": (
-                "Research/teaching prototype only. Based on Jigsaw Unintended"
-                " Bias Toxicity modeling (Khan 2023)."
-            ),
-        }
-        if TASK == "classification" and hasattr(MODEL, "predict_proba"):
-            probs = MODEL.predict_proba(frame)[0].tolist()
-            result["probabilities"] = probs
-            result["class_probabilities"] = {
-                cls_name: round(prob, 4)
-                for cls_name, prob in zip(CLASSES, probs)
-            }
-        return jsonify(result)
-    except (ValueError, TypeError) as exc:
-        return jsonify(error="Invalid input", detail=str(exc)), 400
-    except Exception:
-        app.logger.exception("Prediction failed")
-        return jsonify(error="Prediction processing failed"), 500
+
+@app.post("/probe")
+def probe():
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return bad_request("Send a JSON object with 'template' and 'groups'.")
+    template, groups = body.get("template"), body.get("groups")
+    engine = body.get("engine", "lr")
+    if not isinstance(template, str) or "{group}" not in template:
+        return bad_request("'template' must be a string containing {group}.")
+    if len(template) > 500:
+        return bad_request("'template' is limited to 500 characters.", 413)
+    if not (isinstance(groups, list) and 1 <= len(groups) <= MAX_GROUPS
+            and all(isinstance(g, str) and 0 < len(g) <= 60 for g in groups)):
+        return bad_request(f"'groups' must be a list of 1-{MAX_GROUPS} short strings.")
+    if engine not in ENGINES:
+        return bad_request(f"'engine' must be one of {list(ENGINES)}.")
+    sentences = [template.replace("{group}", g) for g in groups]
+    try:
+        scores = score_many(engine, sentences)
+    except LookupError as exc:
+        return bad_request(f"BERT engine unavailable: {exc}", 503)
+    rows = [{"group": g, "sentence": s, "probability": p} for g, s, p in zip(groups, sentences, scores)]
+    return jsonify(engine=engine, threshold=LR.threshold, results=sorted(rows, key=lambda r: -r["probability"]))
 
 
 if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=5000, debug=False)
+    app.run(host="127.0.0.1", port=int(os.environ.get("PORT", 5000)))

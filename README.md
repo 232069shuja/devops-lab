@@ -1,140 +1,76 @@
-# Toxic Comment & Unintended Bias Classification Dashboard
+# Hate-speech classification and identity bias
 
-An end-to-end Machine Learning, REST API, and Angular web application with automated CI/CD and GitHub Pages deployment.
+Shuja Ul Rehman (232069), BSSE-F23-A. A replication-and-extension project: pick a dataset, find a paper that uses it,
+retrain its models, find a gap, write it up.
 
-Based on the research methodology presented in:
-> **Khan, Md Azim (2023).** *Determination of toxic comments and unintended model bias minimization using Deep learning approach.* Department of Information Systems, University of Maryland, Baltimore County (UMBC). [arXiv:2311.04789v1](https://arxiv.org/abs/2311.04789).
+- **Base paper:** Khan (2023), *Determination of toxic comments and unintended model bias minimization using Deep
+  learning approach*, [arXiv:2311.04789](https://arxiv.org/abs/2311.04789): TF-IDF + logistic regression vs fine-tuned BERT.
+- **Dataset:** [Measuring Hate Speech](https://huggingface.co/datasets/ucberkeley-dlab/measuring-hate-speech) (UC Berkeley
+  D-Lab, CC BY 4.0): 135,556 annotator ratings, 143 columns, 39,565 comments, annotator demographics included.
+  Chosen after the Jigsaw competition data turned out to be gated behind Kaggle's rules acceptance.
+  Dataset paper: Kennedy et al. (2020), [arXiv:2009.10277](https://arxiv.org/abs/2009.10277).
+- **Live demo:** <https://232069shuja.github.io/devops-lab/> (logistic regression runs in your browser).
 
----
+## What we found so far
 
-## 1. Project Architecture
+Five runs (each with its own split and seed), 95% intervals across runs. Details in [`research/RESULTS.md`](research/RESULTS.md).
 
-```
-Browser / Angular Single Page UI (http://localhost:4200)
-      │
-      │  POST /api/predict (JSON payload)
-      ▼
-Angular Proxy (frontend/proxy.conf.json)  ──>  Flask API (http://127.0.0.1:5000)
-                                                    │
-                                                    ▼
-                                          Input Schema Validation
-                                                    │
-                                                    ▼
-                                          Fitted TF-IDF Preprocessor
-                                                    │
-                                                    ▼
-                                          Balanced Logistic Regression Model
-                                                    │
-                                                    ▼
-                                          JSON Prediction & Probabilities
-```
+| | Logistic regression | BERT |
+|---|---|---|
+| Accuracy | 0.781 | 0.812 |
+| ROC-AUC | 0.846 | 0.883 |
+| Final bias score | 0.838 | 0.881 |
 
-* **Dataset**: Jigsaw Unintended Bias in Toxicity Classification (Conversation AI / Jigsaw).
-* **Task**: Binary Classification (`0: Non-Toxic`, `1: Toxic`). Decision boundary: toxicity $\ge 0.5$.
-* **Features**: `comment_text` (raw text input).
-* **Preprocessing**: Lowercasing, punctuation and symbol filtering, stop words handling, and sublinear TF-IDF vectorization (`ngram_range=(1, 2)`).
-* **Model**: Logistic Regression with `class_weight='balanced'` and $L_2$ regularization.
-* **Packaging**: Standard `sklearn.pipeline.Pipeline` bundle exported to `backend/models/model_bundle.joblib`.
+BERT is better on every aggregate metric, by far less than the paper's 57.1% vs 89%. A first single-run hint that BERT
+is worse for white and Christian targets did not survive five seeds and is retracted in `RESULTS.md`.
+**In progress:** whether the *annotators'* ideology changes the bias of models trained on their labels
+(`research/annotator_experiment.py`; logistic regression shows an effect, BERT run pending).
 
----
-
-## 2. Directory Structure
+## Layout
 
 ```
-├── .github/workflows/
-│   ├── ci.yml                     # Backend pytest + Frontend build CI
-│   └── pages.yml                  # Automatic GitHub Pages deployment
-├── backend/
-│   ├── models/
-│   │   └── model_bundle.joblib    # Serialized preprocessor + model bundle
-│   ├── tests/
-│   │   ├── test_structure.py      # Repository structure smoke tests
-│   │   └── test_api.py            # API health & prediction test suite
-│   ├── app.py                     # Flask REST API (/health, /predict)
-│   ├── train.py                   # Preprocessing & training pipeline script
-│   ├── make_payload.py            # Generates valid sample test payload
-│   ├── test_pipeline.py           # Independent local inference test
-│   ├── test_api.py                # Direct HTTP request test script
-│   ├── test_payload.json          # 1-row valid input JSON
-│   └── requirements.txt           # Python backend dependencies
-├── data/
-│   ├── jigsaw_toxicity_dataset.csv# Curated toxicity and identity dataset
-│   └── sample_inputs.csv          # Single-row non-sensitive test sample
-├── frontend/                      # Standalone Angular application
-│   ├── src/app/
-│   │   ├── app.ts                 # Dashboard component logic
-│   │   ├── app.html               # Responsive form & results UI
-│   │   ├── app.css                # Polished dark-mode styles
-│   │   ├── feature-schema.ts      # Model input feature specifications
-│   │   └── prediction.service.ts  # Angular HTTP client service
-│   ├── proxy.conf.json            # Dev proxy mapping /api to Flask
-│   ├── angular.json
-│   └── package.json
-├── .gitignore
-└── README.md
+model/       lr_model.json (exported logistic regression) and golden.json (scikit-learn's own outputs for testing)
+backend/     Flask API: /health, /predict, /probe. Pure-Python scoring from model/; BERT optional (see below)
+frontend/    Angular app "Margin Notes": Read, Probe, Findings. Deployed to GitHub Pages
+research/    training, bias metrics, multi-seed evaluation, annotator experiment, Colab notebook
 ```
 
----
+## Run it
 
-## 3. Local Setup & Execution Guide
-
-### Prerequisites
-* Python 3.10+ (tested on Python 3.12 / 3.14)
-* Node.js v20+ & npm
-
-### Backend Installation & Testing
 ```bash
-# 1. Install dependencies
+# API (Python 3.12+)
 pip install -r backend/requirements.txt
+python -m pytest -q backend/tests        # includes parity with scikit-learn
+python backend/app.py                    # http://127.0.0.1:5000
 
-# 2. Run independent model inference test
-python backend/test_pipeline.py
-
-# 3. Run automated pytest test suite
-python -m pytest -q backend/tests
+# Frontend (Node 22.18+)
+cd frontend && npm ci && npm test && npm start   # http://localhost:4200
 ```
 
-### Running the End-to-End Application
+The site needs no server: the logistic regression is re-implemented in TypeScript and verified against scikit-learn
+(`npm test`, same 25 golden cases as the backend tests). Use the **Engine** menu to score through the Flask API instead.
 
-Open two terminals:
+**BERT** (about 420 MB) is not in git. After training with `research/train_bert.py`, put the output directory at
+`backend/models/bert/` (or set `BERT_DIR`), run `pip install -r backend/requirements-bert.txt`, and the API loads it.
 
-#### Terminal 1 — Start Flask Backend
+## Research code
+
 ```bash
-python backend/app.py
-# Server runs on http://127.0.0.1:5000
+cd research && pip install -r requirements.txt
+python train_lr.py --data data/measuring_hate_speech.parquet     # baseline
+python train_bert.py --data data/measuring_hate_speech.parquet --epochs 3   # needs a GPU; see colab_hate_speech_bias.ipynb
+python aggregate.py --data data/measuring_hate_speech.parquet --seeds 42 43 44 45 46
+python export_lr.py --data data/measuring_hate_speech.parquet --out ../model
 ```
-Verify the health endpoint:
-```bash
-curl -i http://127.0.0.1:5000/health
-```
 
-#### Terminal 2 — Start Angular Frontend
-```bash
-cd frontend
-npm install
-npm start -- --proxy-config proxy.conf.json
-# Or: npx ng serve --proxy-config proxy.conf.json
-```
-Open **http://localhost:4200** in your browser.
+Data and model outputs are gitignored; download the parquet from the Hugging Face link above.
 
----
+## CI/CD
 
-## 4. Continuous Integration & Deployment (CI/CD)
+`CI` runs backend tests and the frontend parity test and build on every push and pull request.
+`Deploy to GitHub Pages` rebuilds and republishes the site on every push to `main`; a failing parity test blocks the deploy.
 
-1. **Continuous Integration (`.github/workflows/ci.yml`)**:
-   * Triggers on `push` and `pull_request` to `main`.
-   * Runs Python backend structure tests and API test cases.
-   * Compiles the Angular frontend and produces build artifacts.
+## Ethics
 
-2. **Continuous Deployment (`.github/workflows/pages.yml`)**:
-   * Triggers on `push` to `main` and `workflow_dispatch`.
-   * Builds the production Angular bundle with the repository's `base-href`.
-   * Deploys the static interface to **GitHub Pages**.
-
-> **Note on Static Deployment Boundary**:
-> GitHub Pages hosts the static client application. Live machine learning predictions require the local Flask REST API or a hosted server. The web UI automatically detects static deployment environments and displays an informational banner.
-
----
-
-## 5. Research & Ethics Disclaimer
-This system is an academic research and educational prototype based on the Jigsaw Unintended Bias in Toxicity Classification benchmark and the findings of Khan (2023). It is not intended for automated moderation without human review.
+A research prototype, not a moderation tool. The training data contains offensive language, labels reflect the views of
+the people who annotated them, and a high score means resemblance to comments they called hateful, not proof that a text is.

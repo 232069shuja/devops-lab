@@ -18,3 +18,11 @@ frontend/.angular/
 lab_manual_text.txt
 paper_text.txt
 .vscode/
+
+# Research outputs and data
+research/data/
+research/outputs/
+frontend/public/model/
+
+# Angular build output
+frontend/dist/
