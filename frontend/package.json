@@ -6,7 +6,7 @@
     "start": "ng serve",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
-    "test": "node --test test/",
+    "test": "node --test \"test/*.test.mjs\"",
     "sync-model": "node scripts/sync-model.mjs",
     "prestart": "npm run sync-model",
     "prebuild": "npm run sync-model"
