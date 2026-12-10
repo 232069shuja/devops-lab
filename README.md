@@ -47,6 +47,10 @@ python backend/app.py                    # http://127.0.0.1:5000
 cd frontend && npm ci && npm test && npm start   # http://localhost:4200
 ```
 
+The site is deliberately loud: three themes (Riso, Night, Acid) switched with a ripple transition, a springy score dial,
+click-a-word-to-strike what-if scoring, a draggable flag line, a heatmap, animated charts, click confetti, and a Party
+button (also reachable with the Konami code). Everything respects `prefers-reduced-motion`.
+
 The site needs no server: the logistic regression is re-implemented in TypeScript and verified against scikit-learn
 (`npm test`, same 25 golden cases as the backend tests). Use the **Engine** menu to score through the Flask API instead.
 

@@ -1,0 +1,90 @@
+/* Margin Notes: riso-zine brutalism. Thick edges, hard shadows, spot colours, springy motion. */
+:root, [data-theme='riso'] {
+  --bg: #f5ecd9; --bg2: #ecdcb8; --paper: #fffaf0; --ink: #121212; --edge: #121212; --drop: #121212;
+  --a1: #ff4b2b; --a2: #2a4bff; --a3: #ffd23f; --a4: #ff8fc7; --a5: #12b886; --on-a2: #ffffff;
+  --blend: multiply; --grain: 0.16;
+}
+[data-theme='night'] {
+  --bg: #0f0e17; --bg2: #1b1930; --paper: #1d1b2b; --ink: #f4f0e6; --edge: #f4f0e6; --drop: #ff7ccf;
+  --a1: #ff5a36; --a2: #6f8bff; --a3: #ffd84a; --a4: #ff7ccf; --a5: #2ee6a6; --on-a2: #0b0b12;
+  --blend: screen; --grain: 0.1;
+}
+[data-theme='acid'] {
+  --bg: #ceff3a; --bg2: #b9ee1c; --paper: #fffef0; --ink: #0a0a0a; --edge: #0a0a0a; --drop: #0a0a0a;
+  --a1: #ff2e63; --a2: #1c1cff; --a3: #ffffff; --a4: #ff9ff3; --a5: #00d1b2; --on-a2: #ffffff;
+  --blend: multiply; --grain: 0.14;
+}
+:root {
+  --display: 'Bricolage Grotesque Variable', 'Arial Rounded MT Bold', system-ui, sans-serif;
+  --mono: 'Space Mono', ui-monospace, Menlo, Consolas, monospace;
+  --pop: cubic-bezier(0.34, 1.7, 0.5, 1);
+  color-scheme: light;
+}
+[data-theme='night'] { color-scheme: dark; }
+
+*, *::before, *::after { box-sizing: border-box; }
+html { font-size: 106.25%; scroll-behavior: smooth; }
+body {
+  margin: 0; min-height: 100vh; color: var(--ink); background-color: var(--bg);
+  background-image: radial-gradient(var(--bg2) 1.5px, transparent 1.8px); background-size: 16px 16px;
+  font: 500 1rem/1.55 var(--display); font-variation-settings: 'wdth' 100; overflow-x: clip;
+  transition: background-color 0.4s, color 0.4s;
+}
+a { color: inherit; }
+p { margin: 0 0 1em; text-wrap: pretty; }
+:focus-visible { outline: 4px solid var(--a2); outline-offset: 3px; }
+[data-theme='night'] :focus-visible { outline-color: var(--a3); }
+::selection { background: var(--a3); color: #121212; }
+code { font-family: var(--mono); font-size: 0.85em; background: var(--a3); color: #121212; padding: 0.05em 0.4em; border: 2px solid var(--edge); }
+.num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+/* headline letters */
+h1 { font-weight: 800; font-size: clamp(2.2rem, 6.2vw, 4.6rem); line-height: 0.98; letter-spacing: -0.03em; margin: 0 0 1.2rem; text-wrap: balance; font-variation-settings: 'wdth' 85; }
+.w { display: inline-block; white-space: nowrap; }
+.c { display: inline-block; animation: drop 0.8s var(--pop) both; animation-delay: calc(var(--n) * 24ms + 120ms); transition: color 0.2s; }
+.c:hover { animation: wob 0.5s var(--pop); color: var(--a1); }
+.sp { display: inline-block; width: 0.28em; }
+@keyframes drop { from { opacity: 0; transform: translateY(-1.1em) rotate(-14deg) scale(0.6); } to { opacity: 1; transform: none; } }
+@keyframes wob { 30% { transform: translateY(-0.18em) rotate(-9deg) scale(1.18); } 60% { transform: translateY(0.04em) rotate(6deg); } }
+
+.label { display: inline-block; font: 700 0.78rem/1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; background: var(--ink); color: var(--bg); padding: 0.4rem 0.6rem; margin: 0 0 0.9rem; transform: rotate(-1.2deg); }
+.lede { font-size: 1.15rem; max-width: 42rem; }
+.note { font-size: 0.82rem; opacity: 0.8; line-height: 1.45; }
+.empty { font-style: italic; opacity: 0.7; }
+.error { background: var(--a1); color: #121212; font-weight: 800; border: 3px solid var(--edge); padding: 0.5rem 0.8rem; box-shadow: 4px 4px 0 var(--drop); }
+
+/* controls */
+.btn, .chip {
+  font: 800 0.95rem/1.1 var(--display); color: #121212; cursor: pointer; background: var(--a3);
+  border: 3px solid var(--edge); padding: 0.55rem 0.95rem; box-shadow: 4px 4px 0 var(--drop);
+  transition: transform 0.18s var(--pop), box-shadow 0.18s var(--pop), background 0.2s; transform: rotate(var(--r, 0deg));
+}
+.btn:hover, .chip:hover { transform: translate(-2px, -3px) rotate(calc(var(--r, 0deg) * -1 - 1deg)); box-shadow: 7px 8px 0 var(--drop); }
+.btn:active, .chip:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--drop); }
+.btn.alt { background: var(--a4); } .btn.cool { background: var(--a2); color: var(--on-a2); }
+.btn[aria-pressed='true'] { background: var(--a1); }
+.chip { font-size: 0.82rem; padding: 0.35rem 0.7rem; box-shadow: 3px 3px 0 var(--drop); }
+.chip:nth-child(3n+1) { --r: -1.6deg; background: var(--a4); } .chip:nth-child(3n+2) { --r: 1.2deg; } .chip:nth-child(3n) { --r: -0.6deg; background: var(--a5); }
+.chips { display: flex; flex-wrap: wrap; gap: 0.55rem 0.7rem; margin: 0.4rem 0 1rem; }
+.chip .x { all: unset; cursor: pointer; margin-left: 0.45rem; font-weight: 900; padding: 0 0.15rem; }
+.chip .x:hover { color: #fff; background: #121212; }
+input[type='text'], input[type='url'], textarea {
+  width: 100%; font: 600 1.05rem/1.4 var(--display); color: var(--ink); background: var(--paper);
+  border: 3px solid var(--edge); padding: 0.7rem 0.85rem; box-shadow: 5px 5px 0 var(--drop); border-radius: 0;
+  transition: box-shadow 0.2s var(--pop), transform 0.2s var(--pop);
+}
+input[type='text']:focus, textarea:focus, input[type='url']:focus { outline: none; transform: translate(-2px, -2px); box-shadow: 8px 8px 0 var(--a2); }
+textarea { field-sizing: content; min-height: 7rem; resize: vertical; }
+.field { display: block; font: 700 0.78rem/1 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; margin: 1.3rem 0 0.55rem; }
+.card { background: var(--paper); border: 3px solid var(--edge); box-shadow: 8px 8px 0 var(--drop); padding: 1.1rem 1.2rem; }
+
+/* scroll reveal */
+[reveal] { opacity: 0; transform: translateY(26px) scale(0.98); transition: opacity 0.5s, transform 0.7s var(--pop); }
+[reveal].in { opacity: 1; transform: none; }
+.stagger > * { opacity: 0; transform: translateY(18px); }
+.in.stagger > *, .stagger.in > * { opacity: 1; transform: none; transition: opacity 0.4s, transform 0.6s var(--pop); transition-delay: calc(var(--k, 0) * 70ms); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; transition-delay: 0s !important; scroll-behavior: auto !important; }
+  [reveal], .stagger > * { opacity: 1; transform: none; }
+}
