@@ -26,3 +26,5 @@ frontend/public/model/
 
 # Angular build output
 frontend/dist/
+backend/models/bert/
+bert_model.zip
