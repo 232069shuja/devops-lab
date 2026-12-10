@@ -20,6 +20,24 @@ def pair(lr, bert):
     return {"lr": ci95(lr), "bert": ci95(bert), "diff": ci95(bert.values - lr.values)}
 
 
+def annotator_section():
+    """Liberal-labelled minus conservative-labelled model, per target group: real groups vs random-split control."""
+    out = {}
+    for backend in ("lr", "bert"):
+        per = pd.read_csv(f"outputs/annotator/{backend}_per_identity.csv")
+        per = per[per.contrast == "ideology"]
+        w = per.pivot_table(index=["kind", "seed", "identity"], columns="side", values="fpr")
+        w["d"] = w["X"] - w["Y"]
+        rows = {}
+        for ident in sorted(set(per.identity) - HIDDEN):
+            rows[ident.replace("target_", "").replace("_", " ")] = {
+                "main": ci95(w.loc[("main",)].xs(ident, level="identity")["d"]),
+                "control": ci95(w.loc[("control",)].xs(ident, level="identity")["d"]),
+            }
+        out[backend] = rows
+    return out
+
+
 def main():
     ov = pd.read_csv("outputs/multiseed_overall.csv")
     per = pd.read_csv("outputs/multiseed_per_identity.csv")
@@ -40,7 +58,7 @@ def main():
             "bpsn": pair(b["lr"], b["bert"]),
             "seeds_bert_higher_fpr": int((f["bert"] > f["lr"]).sum()),
         })
-    data = {"seeds": [int(s) for s in seeds], "overall": overall, "groups": groups}
+    data = {"seeds": [int(s) for s in seeds], "overall": overall, "groups": groups, "annotators": annotator_section()}
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(data, indent=1))
     print("wrote", OUT, len(groups), "groups")

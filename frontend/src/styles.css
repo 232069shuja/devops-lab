@@ -111,12 +111,14 @@ button.link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2p
 .dumb__lane::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid var(--line); }
 .dumb__lane i { position: absolute; }
 .dumb__link { top: 50%; height: 2px; margin-top: -1px; background: var(--mute); }
+.dumb__zero { top: 0; bottom: 0; border-left: 1px solid var(--fg); }
 .dumb__wk { height: 1px; background: var(--mute); opacity: 0.5; }
 .dumb__pt { top: 50%; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; }
 .dumb__pt.lr { background: var(--fg); }
 .dumb__pt.bert { border: 2px solid var(--fg); border-radius: 50%; background: var(--bg); }
 .key i { display: inline-block; width: 10px; height: 10px; margin: 0 0.3rem 0 0.8rem; vertical-align: -1px; }
 .key .lr { background: var(--fg); } .key .bert { border: 2px solid var(--fg); border-radius: 50%; }
+details { margin: 0.6rem 0 1.2rem; }
 details summary { cursor: pointer; }
 .callout { border-left: 3px solid var(--accent); padding: 0.2rem 0 0.2rem 1rem; margin: 1.4rem 0; }
 .strike { text-decoration: line-through; color: var(--mute); }

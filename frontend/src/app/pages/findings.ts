@@ -3,10 +3,13 @@ import { Component, computed, signal } from '@angular/core';
 type Est = [number, number]; // mean, 95% CI half-width across seeds
 interface Pair { lr: Est; bert: Est; diff: Est }
 interface Group { group: string; fpr: Pair; bpsn: Pair; seeds_bert_higher_fpr: number }
-interface Findings { seeds: number[]; overall: ({ metric: string } & Pair)[]; groups: Group[] }
+type Ann = Record<string, { main: Est; control: Est }>;
+interface Findings { seeds: number[]; overall: ({ metric: string } & Pair)[]; groups: Group[]; annotators?: { lr: Ann; bert: Ann } }
 
 const MAX = 0.36;
 const pos = (v: number) => Math.max(0, Math.min(100, (v / MAX) * 100));
+const A0 = -0.14, A1 = 0.06;
+const apos = (v: number) => Math.max(0, Math.min(100, ((v - A0) / (A1 - A0)) * 100));
 
 @Component({
   selector: 'app-findings',
@@ -85,6 +88,63 @@ const pos = (v: number) => Math.max(0, Math.min(100, (v / MAX) * 100));
           and the correction stays visible.
         </p>
       </div>
+
+      @if (d.annotators; as an) {
+        <h2>Who labels matters</h2>
+        <p>
+          We trained one model on the labels of <strong>liberal</strong> annotators and another on the labels of
+          <strong>conservative</strong> annotators, using the same 9,349 comments (each rated by both groups), then counted how often each
+          wrongly flags a benign comment about a group. Each dot is the liberal-trained model minus the conservative-trained one.
+          Left of the line means the conservative-trained model flags more.
+        </p>
+        <div class="dumb" role="img" aria-label="Chart of the difference in false-positive rate between a model trained on liberal annotators' labels and one trained on conservative annotators' labels, for each group, for logistic regression and BERT. The same numbers are in the table below.">
+          <div class="dumb__axis" aria-hidden="true">
+            @for (t of aticks; track t) { <span [style.left.%]="apos(t)">{{ t > 0 ? '+' : '' }}{{ (t * 100).toFixed(0) }}</span> }
+          </div>
+          @for (g of arows(); track g) {
+            <div class="dumb__row">
+              <span class="dumb__name">{{ g }}</span>
+              <span class="dumb__lane">
+                <i class="dumb__zero" [style.left.%]="apos(0)"></i>
+                <i class="dumb__wk" style="top:30%" [style.left.%]="apos(an.lr[g].main[0] - an.lr[g].main[1])" [style.width.%]="apos(an.lr[g].main[0] + an.lr[g].main[1]) - apos(an.lr[g].main[0] - an.lr[g].main[1])"></i>
+                <i class="dumb__wk" style="top:70%" [style.left.%]="apos(an.bert[g].main[0] - an.bert[g].main[1])" [style.width.%]="apos(an.bert[g].main[0] + an.bert[g].main[1]) - apos(an.bert[g].main[0] - an.bert[g].main[1])"></i>
+                <i class="dumb__pt lr" [style.left.%]="apos(an.lr[g].main[0])"></i>
+                <i class="dumb__pt bert" [style.left.%]="apos(an.bert[g].main[0])"></i>
+              </span>
+            </div>
+          }
+        </div>
+        <p class="note key"><i class="lr"></i>logistic regression <i class="bert"></i>BERT. Units: percentage points of benign comments flagged. Whiskers are 95% intervals over {{ d.seeds.length }} runs.</p>
+        <details>
+          <summary>The same data as a table, with the random-split control</summary>
+          <table class="tbl">
+            <thead><tr><th scope="col">Group</th><th scope="col">LR</th><th scope="col">LR control</th><th scope="col">BERT</th><th scope="col">BERT control</th></tr></thead>
+            <tbody>
+              @for (g of arows(); track g) {
+                <tr>
+                  <th scope="row">{{ g }}</th>
+                  <td class="num" [class.sig]="sig(an.lr[g].main)">{{ sgn(an.lr[g].main[0]) }} ± {{ an.lr[g].main[1].toFixed(3) }}</td>
+                  <td class="num">{{ sgn(an.lr[g].control[0]) }} ± {{ an.lr[g].control[1].toFixed(3) }}</td>
+                  <td class="num" [class.sig]="sig(an.bert[g].main)">{{ sgn(an.bert[g].main[0]) }} ± {{ an.bert[g].main[1].toFixed(3) }}</td>
+                  <td class="num">{{ sgn(an.bert[g].control[0]) }} ± {{ an.bert[g].control[1].toFixed(3) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+          <p class="note">The control splits the same annotators at random into two groups of the same sizes. Bold: the interval excludes zero.</p>
+        </details>
+        <p>
+          For both model families, the conservative-trained model flags about 6 to 7 percentage points more benign comments about
+          <strong>white people</strong> and <strong>Christians</strong>, and the random-split control shows nothing. This fits the raw ratings:
+          conservative annotators call comments about white people hateful 33.7% of the time against 24.6% for liberal annotators.
+        </p>
+        <p class="note">
+          Caveats: many groups were tested per model without a multiple-comparison correction; the ideology contrast was run once per model family;
+          the reference label is itself an aggregate of all raters. Annotator-group effects on labels and on models have been studied before
+          (Sap et al. 2022; Goyal et al. 2022); what is new here is this dataset, the false-positive view by target group, and the control.
+          See <a href="https://github.com/232069shuja/devops-lab/blob/main/research/LITERATURE.md">the literature check</a>.
+        </p>
+      }
     } @else {
       <p class="mute">{{ failed() ? 'Could not load the results file.' : 'Loading results…' }}</p>
     }
@@ -95,8 +155,14 @@ export class FindingsPage {
   protected readonly failed = signal(false);
   protected readonly ticks = [0, 0.1, 0.2, 0.3];
   protected readonly pos = pos;
+  protected readonly apos = apos;
+  protected readonly aticks = [-0.12, -0.08, -0.04, 0, 0.04];
   protected readonly abs = Math.abs;
   protected readonly min = Math.min;
+  protected readonly arows = computed(() => {
+    const a = this.data()?.annotators?.bert;
+    return a ? Object.keys(a).sort((x, y) => a[x].main[0] - a[y].main[0]) : [];
+  });
   protected readonly rows = computed(() => [...(this.data()?.groups ?? [])].sort((a, b) => b.fpr.lr[0] - a.fpr.lr[0]));
 
   constructor() {
