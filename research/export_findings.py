@@ -8,6 +8,7 @@ import pandas as pd
 from aggregate import ci95
 
 OUT = Path("../frontend/public/data/findings.json")
+HIDDEN = {"target_sexuality_gay", "target_sexuality_lesbian"}  # not itemised on the public site
 LABELS = {
     "accuracy": "Accuracy", "f1": "F1", "overall_auc": "Overall AUC",
     "pm_bpsn_auc": "Bias AUC (benign about a group vs hateful elsewhere)", "final_bias_score": "Final bias score",
@@ -29,6 +30,8 @@ def main():
         overall.append({"metric": label, **pair(w["lr"], w["bert"])})
     groups = []
     for ident, sub in per.groupby("identity"):
+        if ident in HIDDEN:
+            continue
         f = sub.pivot(index="seed", columns="model", values="fpr")
         b = sub.pivot(index="seed", columns="model", values="bpsn_auc")
         groups.append({
