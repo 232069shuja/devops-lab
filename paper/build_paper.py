@@ -368,4 +368,96 @@ while k < len(body):
         new_section(2)
     k += 1
 doc.save("paper.docx")
+
+# ------------------------------------------------------------------ 5. HTML -> PDF (IEEE-style layout, printed by headless Chromium)
+import html as _html
+import shutil as _sh
+import subprocess
+
+H_CSS = """
+@page { size: Letter; margin: 0.75in 0.7in 0.85in; @bottom-center { content: counter(page); font: 9pt 'Times New Roman', 'Liberation Serif', serif; } }
+* { box-sizing: border-box; }
+body { font: 10pt/1.22 'Times New Roman', 'Liberation Serif', 'Nimbus Roman', serif; color: #000; margin: 0; text-align: justify; hyphens: auto; }
+header.title { text-align: center; margin-bottom: 0.18in; }
+header.title h1 { font-size: 21pt; font-weight: 700; line-height: 1.12; margin: 0.05in 0 0.12in; }
+header.title .a { font-size: 11pt; } header.title .b { font-size: 10pt; font-style: italic; }
+.cols { column-count: 2; column-gap: 0.25in; column-fill: auto; }
+p { margin: 0 0 0.06in; text-indent: 0; }
+h2.s { font-size: 10pt; font-weight: 400; text-align: center; text-transform: uppercase; margin: 0.12in 0 0.05in; break-after: avoid; }
+h3.s { font-size: 10pt; font-weight: 400; font-style: italic; margin: 0.08in 0 0.03in; break-after: avoid; }
+p.abs { font-size: 9pt; font-weight: 700; }
+ul { margin: 0 0 0.06in 0.18in; padding: 0; } li { margin-bottom: 0.02in; }
+code { font-family: 'Courier New', 'Liberation Mono', monospace; font-size: 8.5pt; }
+figure { margin: 0.06in 0 0.1in; break-inside: avoid-column; text-align: center; }
+figure img { width: 100%; } figcaption { font-size: 8pt; text-align: justify; margin-top: 0.03in; }
+.tab { column-span: all; margin: 0.08in 0 0.1in; break-inside: avoid; }
+.tcap { text-align: center; font-size: 8pt; text-transform: uppercase; } .tsub { text-align: center; font-size: 8pt; margin-bottom: 0.04in; }
+table { border-collapse: collapse; margin: 0 auto; font-size: 7.5pt; width: 100%; }
+th, td { padding: 1.5pt 4pt; text-align: center; } th:first-child, td:first-child { text-align: left; }
+thead th { border-top: 1pt solid #000; border-bottom: 0.6pt solid #000; } tbody tr:last-child td { border-bottom: 1pt solid #000; }
+ol.refs { list-style: none; padding: 0; margin: 0; font-size: 8pt; text-align: left; } ol.refs li { padding-left: 0.28in; text-indent: -0.28in; margin-bottom: 0.03in; }
+"""
+
+
+def hinline(s):
+    s = xref(s)
+    s = re.sub(r"\[@([^\]]+)\]", lambda m: ", ".join(f"[{number[k]}]" for k in re.findall(r"@?(\w+)", m.group(1))), s)
+    s = re.sub(r"(?<![\w])-(?=\d)", "\u2212", s)  # true minus sign before numbers
+    out = []
+    for tok in re.split(r"(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)", s):
+        if not tok:
+            continue
+        if tok.startswith("**"):
+            out.append("<b>" + _html.escape(tok[2:-2]) + "</b>")
+        elif tok.startswith("*") and len(tok) > 2:
+            out.append("<i>" + _html.escape(tok[1:-1]) + "</i>")
+        elif tok.startswith("`"):
+            out.append("<code>" + _html.escape(tok[1:-1]) + "</code>")
+        else:
+            out.append(_html.escape(tok))
+    return "".join(out)
+
+
+parts = [f"<!doctype html><meta charset='utf-8'><title>{_html.escape(title)}</title><style>{H_CSS}</style>",
+         f"<header class='title'><h1>{hinline(title)}</h1><div class='a'>{_html.escape(name)}</div><div class='b'>{_html.escape('Reg. ' + reg + ', ' + klass)}{(', ' + _html.escape(AFFILIATION)) if AFFILIATION else ''}</div></header><div class='cols'>"]
+ft = 0
+k = 0
+while k < len(body):
+    b = body[k]
+    if b[0] == "h1u" and b[1] == "Abstract":
+        k += 1
+        parts.append(f"<p class='abs'><i>Abstract</i>—{hinline(body[k][1])}</p><p class='abs'><i>Index Terms</i>—{_html.escape(KEYWORDS)}.</p>")
+    elif b[0] == "h1u" and b[1] == "References":
+        parts.append("<h2 class='s'>References</h2><ol class='refs'>" + "".join(f"<li>[{number[key]}] {hinline(refs[key])}</li>" for key in order) + "</ol>")
+        break
+    elif b[0] == "h1u":
+        parts.append(f"<h2 class='s'>{_html.escape(b[1])}</h2>")
+    elif b[0] == "h1":
+        parts.append(f"<h2 class='s'>{b[2]}. {hinline(b[1])}</h2>")
+    elif b[0] == "h2":
+        parts.append(f"<h3 class='s'>{b[2]}. {hinline(b[1])}</h3>")
+    elif b[0] == "p":
+        parts.append(f"<p>{hinline(b[1])}</p>")
+    elif b[0] == "ul":
+        parts.append("<ul>" + "".join(f"<li>{hinline(x)}</li>" for x in b[1]) + "</ul>")
+    elif b[0] == "img":
+        ft += 1
+        parts.append(f"<figure><img src='{b[2]}'><figcaption>Fig. {ft}. {hinline(b[1])}</figcaption></figure>")
+    elif b[0] == "table":
+        rows, cap = b[1], b[2]
+        n_t = sum(1 for x in body[: k + 1] if x[0] == "table")
+        head = "<tr>" + "".join(f"<th>{hinline(c)}</th>" for c in rows[0]) + "</tr>"
+        trs = "".join("<tr>" + "".join(f"<td>{hinline(c)}</td>" for c in r) + "</tr>" for r in rows[1:])
+        parts.append(f"<div class='tab'><div class='tcap'>Table {roman(n_t)}</div><div class='tsub'>{hinline(cap)}</div><table><thead>{head}</thead><tbody>{trs}</tbody></table></div>")
+    k += 1
+parts.append("</div>")
+Path("paper.html").write_text("\n".join(parts))
+chrome = _sh.which("chromium") or _sh.which("google-chrome") or _sh.which("chrome")
+if chrome:
+    r = subprocess.run([chrome, "--headless", "--no-sandbox", "--disable-gpu", "--user-data-dir=/tmp/claude-1000/chrome-pdf", "--no-pdf-header-footer",
+                        f"--print-to-pdf={Path('paper.pdf').resolve()}", Path("paper.html").resolve().as_uri()], capture_output=True, text=True, timeout=120)
+    print("pdf:", "ok" if Path("paper.pdf").exists() else "FAILED " + r.stderr[-300:])
+else:
+    print("no Chromium found; open paper.html in a browser and print to PDF")
+
 print(f"built ieee/paper.tex (lint ok), paper.docx and paper.rendered.md; {len(text.split())} words; {len(order)} references")

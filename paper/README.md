@@ -12,8 +12,8 @@ python build_paper.py    # ieee/paper.tex, paper.docx and paper.rendered.md (nee
 The paper reports all 13 target groups (`HIDE` in `make_assets.py` is empty). The public website hides two of them.
 
 ## Before submitting
-- Verify every reference (title, authors, venue, pages). Giorgi et al. (2025) has an incomplete author list; Dixon (2018),
-  Borkan (2019) and the BERT paper are cited from memory.
+- References checked against search results: Giorgi et al. (authors), Borkan et al., Dixon et al. (pages), Sap et al., Goyal et al.,
+  Al Kuwatly et al. Still worth a final check: Devlin et al. (BERT) and Khan; download counts of pages/venues from the originals.
 - The balancing (mitigation) test was run with logistic regression only: the Colab GPU quota ran out before the BERT version
   finished. To add it, run `research/mitigation_experiment.py run --backend bert --seeds 42 43 44` on a GPU, put the CSVs in
   `research/outputs/mitigation/`, rerun `make_assets.py` and `build_paper.py`, and write the BERT paragraph (the `<!--bert-->`

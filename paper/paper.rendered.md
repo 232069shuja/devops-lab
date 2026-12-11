@@ -48,6 +48,12 @@ For the ideology experiments, annotators who describe themselves as liberal, sli
 
 ### 5.1 Logistic regression versus BERT
 
+BERT is better on every aggregate metric: accuracy 0.781 ± 0.007 versus 0.812 ± 0.012, ROC AUC 0.846 ± 0.009 versus 0.883 ± 0.008, and final bias score 0.838 ± 0.007 versus 0.881 ± 0.007 (Table 1). The accuracy gap is about three points, far below the 57.1% versus 89% reported by Khan [3] on a different dataset. Figure 1 and Table 2 break the false-positive rate down by target group.
+
+BERT's false-positive rate is clearly lower for several groups and never clearly higher. An early single run had suggested that BERT was worse than logistic regression for white and Christian targets; over 5 runs the difference is not distinguishable from zero, so we treat the single-run observation as noise.
+
+![Figure 1. Share of non-hateful comments about each group that each model flags (mean ± 95% interval over runs).](figures/fig1_models.png)
+
 | Metric | Logistic regression | BERT | BERT minus LR |
 |---|---|---|---|
 | Accuracy | 0.781 ± 0.007 | 0.812 ± 0.012 | **+0.031 ± 0.011** |
@@ -61,10 +67,6 @@ For the ideology experiments, annotators who describe themselves as liberal, sli
 | Highest group false-positive rate | 0.293 ± 0.029 | 0.235 ± 0.025 | **-0.058 ± 0.030** |
 
 *Table 1. Held-out results, mean ± 95% interval over 5 runs. Bold: the interval for the difference excludes zero.*
-
-BERT is better on every aggregate metric: accuracy 0.781 ± 0.007 versus 0.812 ± 0.012, ROC AUC 0.846 ± 0.009 versus 0.883 ± 0.008, and final bias score 0.838 ± 0.007 versus 0.881 ± 0.007 (Table 1). The accuracy gap is about three points, far below the 57.1% versus 89% reported by Khan [3] on a different dataset. Figure 1 and Table 2 break the false-positive rate down by target group.
-
-![Figure 1. Share of non-hateful comments about each group that each model flags (mean ± 95% interval over runs).](figures/fig1_models.png)
 
 | Target group | FPR, LR | FPR, BERT | FPR: BERT minus LR | BPSN AUC: BERT minus LR | Runs where BERT flags more |
 |---|---|---|---|---|---|
@@ -84,13 +86,13 @@ BERT is better on every aggregate metric: accuracy 0.781 ± 0.007 versus 0.812 �
 
 *Table 2. False-positive rate and BPSN AUC by target group. Bold: the interval excludes zero.*
 
-BERT's false-positive rate is clearly lower for several groups and never clearly higher. An early single run had suggested that BERT was worse than logistic regression for white and Christian targets; over 5 runs the difference is not distinguishable from zero, so we treat the single-run observation as noise.
-
 ### 5.2 Who labels matters
 
 On the raw ratings, conservative annotators call comments targeting white people hateful 33.7% of the time against 24.6% for liberal annotators (p < 0.001), and comments targeting Christians 14.1% against 9.2% (p < 0.001).
 
 The difference reaches the models. For white targets the false-positive rate of the liberal-label model minus the conservative-label model is -0.070 ± 0.038 for logistic regression and -0.073 ± 0.023 for BERT, against +0.003 ± 0.024 and -0.010 ± 0.058 in the random-split controls. For Christian targets it is -0.054 ± 0.021 and -0.061 ± 0.023, against +0.014 ± 0.034 and +0.018 ± 0.046 (Figure 2, Table 3). The conservative-label model flags more benign comments about these groups.
+
+Other groups show smaller or inconsistent differences. A logistic-regression difference for one sexuality group did not replicate with BERT, and middle-eastern and male targets show the same direction for BERT only. We tested every group without a multiple-comparison correction, so single intervals that barely exclude zero should be read with caution; the white and Christian differences are the ones supported by both model families, the controls, and the rating-level evidence above. In logistic-regression runs that split annotators by gender or by race (white-only versus other), differences were small (at most a few points) and inconsistent across groups, and we do not interpret them.
 
 ![Figure 2. False-positive rate of the liberal-label model minus the conservative-label model. Black: real groups. Grey: random-split controls.](figures/fig2_annotators.png)
 
@@ -112,11 +114,13 @@ The difference reaches the models. For white targets the false-positive rate of 
 
 *Table 3. As Figure 2. Bold: the interval for the real-group difference excludes zero.*
 
-Other groups show smaller or inconsistent differences. A logistic-regression difference for one sexuality group did not replicate with BERT, and middle-eastern and male targets show the same direction for BERT only. We tested every group without a multiple-comparison correction, so single intervals that barely exclude zero should be read with caution; the white and Christian differences are the ones supported by both model families, the controls, and the rating-level evidence above. In logistic-regression runs that split annotators by gender or by race (white-only versus other), differences were small (at most a few points) and inconsistent across groups, and we do not interpret them.
-
 ### 5.3 Does balancing the raters help?
 
 This test uses logistic regression only; the BERT version could not be completed because the free GPU quota we relied on ran out.
+
+Every model, including the conservative-label one, agrees slightly more with the liberal raters' labels (Table 4). This is partly an artefact: the liberal group is about twice the size, so each comment has more liberal ratings and its liberal label is less noisy. Balancing reduces the size of the accuracy gap by only -0.004 ± 0.003 (balanced minus pooled).
+
+On false positives, balanced labels move the model toward the conservative-label model rather than removing the dependence. For white targets the false-positive rate is 0.174 ± 0.015 when trained on pooled labels, 0.213 ± 0.012 on balanced labels, and the single-group models bracket both (Table 5, Figure 3). The balanced recipe also labels more comments hateful than the pooled one, so part of the shift reflects a different effective threshold and not only a different mix of raters; we did not match base rates, which is a limitation of this test. Either way it is a different standard, not a neutral one.
 
 | Trained on | Accuracy vs liberal raters | Accuracy vs conservative raters | Accuracy gap | F1 gap |
 |---|---|---|---|---|
@@ -126,8 +130,6 @@ This test uses logistic regression only; the BERT version could not be completed
 | conservative | 0.773 ± 0.002 | 0.764 ± 0.003 | +0.009 ± 0.003 | +0.007 ± 0.004 |
 
 *Table 4. Logistic regression. Agreement with the liberal and the conservative raters' labels, and the alignment gap.*
-
-Every model, including the conservative-label one, agrees slightly more with the liberal raters' labels (Table 4). This is partly an artefact: the liberal group is about twice the size, so each comment has more liberal ratings and its liberal label is less noisy. Balancing reduces the size of the accuracy gap by only -0.004 ± 0.003 (balanced minus pooled).
 
 | Target group | pooled | balanced | liberal | conservative | balanced minus pooled |
 |---|---|---|---|---|---|
@@ -146,8 +148,6 @@ Every model, including the conservative-label one, agrees slightly more with the
 | origin immigrant | 0.095 ± 0.024 | 0.135 ± 0.029 | 0.110 ± 0.033 | 0.091 ± 0.020 | **+0.040 ± 0.026** |
 
 *Table 5. Logistic regression. False-positive rate against the dataset label by training label. Bold: the balanced-minus-pooled difference excludes zero.*
-
-On false positives, balanced labels move the model toward the conservative-label model rather than removing the dependence. For white targets the false-positive rate is 0.174 ± 0.015 when trained on pooled labels, 0.213 ± 0.012 on balanced labels, and the single-group models bracket both (Table 5, Figure 3). The balanced recipe also labels more comments hateful than the pooled one, so part of the shift reflects a different effective threshold and not only a different mix of raters; we did not match base rates, which is a limitation of this test. Either way it is a different standard, not a neutral one.
 
 
 
@@ -174,8 +174,8 @@ Code, results, the trained logistic-regression model and a demo are at https://g
 - [7] H. Al Kuwatly, M. Wich, and G. Groh, "Identifying and measuring annotator bias based on annotators' demographic characteristics," in *Proc. Fourth Workshop on Online Abuse and Harms*, 2020, pp. 184-190.
 - [2] D. Borkan, L. Dixon, J. Sorensen, N. Thain, and L. Vasserman, "Nuanced metrics for measuring unintended bias with real data for text classification," in *Companion Proc. World Wide Web Conf. (WWW)*, 2019, arXiv:1903.04561.
 - [9] J. Devlin, M.-W. Chang, K. Lee, and K. Toutanova, "BERT: Pre-training of deep bidirectional transformers for language understanding," in *Proc. NAACL-HLT*, 2019, arXiv:1810.04805.
-- [1] L. Dixon, J. Li, J. Sorensen, N. Thain, and L. Vasserman, "Measuring and mitigating unintended bias in text classification," in *Proc. AAAI/ACM Conf. AI, Ethics, and Society (AIES)*, 2018.
-- [6] Giorgi et al. [author list to be completed], "Human and LLM biases in hate speech annotations: A socio-demographic analysis of annotators and targets," in *Proc. ICWSM*, 2025, arXiv:2410.07991.
+- [1] L. Dixon, J. Li, J. Sorensen, N. Thain, and L. Vasserman, "Measuring and mitigating unintended bias in text classification," in *Proc. AAAI/ACM Conf. AI, Ethics, and Society (AIES)*, 2018, pp. 67-73.
+- [6] T. Giorgi, L. Cima, T. Fagni, M. Avvenuti, and S. Cresci, "Human and LLM biases in hate speech annotations: A socio-demographic analysis of annotators and targets," in *Proc. Int. AAAI Conf. Web and Social Media (ICWSM)*, 2025, arXiv:2410.07991.
 - [5] N. Goyal, I. Kivlichan, R. Rosen, and L. Vasserman, "Is your toxicity my toxicity? Exploring the impact of rater identity on toxicity annotation," *Proc. ACM Hum.-Comput. Interact.*, vol. 6, no. CSCW2, Art. 363, 2022, arXiv:2205.00501.
 - [8] C. J. Kennedy, G. Bacon, A. Sahn, and C. von Vacano, "Constructing interval variables via faceted Rasch measurement and multitask deep learning: a hate speech application," 2020, arXiv:2009.10277.
 - [3] M. A. Khan, "Determination of toxic comments and unintended model bias minimization using deep learning approach," 2023, arXiv:2311.04789.

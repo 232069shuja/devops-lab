@@ -101,7 +101,7 @@ for ident in IDENTS:
 (GEN / "table_groups.md").write_text(table(["Target group", "FPR, LR", "FPR, BERT", "FPR: BERT minus LR", "BPSN AUC: BERT minus LR", "Runs where BERT flags more"], g_rows))
 
 order = sorted(IDENTS, key=lambda i: -fpr_data[i][0].mean())
-fig, ax = plt.subplots(figsize=(3.45, 3.3))
+fig, ax = plt.subplots(figsize=(3.45, 2.7))
 for y, ident in enumerate(order):
     lr, bt = fpr_data[ident]
     ax.plot([lr.mean(), bt.mean()], [y, y], color="0.6", lw=1.5, zorder=1)
@@ -144,7 +144,7 @@ for i, key in (("target_race_white", "white"), ("target_religion_christian", "ch
         N[f"ann_{key}_{backend}_ctrl"] = pm(ann[backend][i]["control"], sign=True)
 
 order = sorted(IDENTS, key=lambda i: ci95(ann["bert"][i]["main"])[0])
-fig, ax = plt.subplots(figsize=(3.45, 3.4))
+fig, ax = plt.subplots(figsize=(3.45, 2.8))
 ax.axvline(0, color="black", lw=0.8)
 for y, i in enumerate(order):
     for dy, backend, mk, mfc in ((-0.15, "lr", "s", "black"), (0.15, "bert", "o", "white")):
@@ -216,8 +216,8 @@ if mit:
         ax.set_title({"lr": "Logistic regression", "bert": "BERT"}[backend], fontsize=7)
     axes[-1, 0].set_xlabel("False-positive rate")
     for v, mk, f in (("liberal", "v", "white"), ("pooled", "o", "black"), ("balanced", "D", "black"), ("conservative", "^", "white")):
-        axes[0, 0].plot([], [], mk, color="black", mfc=f, label=v, ms=3)
-    axes[0, 0].legend(frameon=False, fontsize=5.5, ncol=2, loc="lower right")
+        axes[-1, 0].plot([], [], mk, color="black", mfc=f, label=v, ms=3)
+    axes[-1, 0].legend(frameon=False, fontsize=6, ncol=4, loc="upper center", bbox_to_anchor=(0.5, -0.38), handletextpad=0.2, columnspacing=0.8)
     fig.tight_layout()
     fig.savefig(FIG / "fig3_mitigation.png", bbox_inches="tight")
     plt.close(fig)
