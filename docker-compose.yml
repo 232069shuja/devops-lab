@@ -1,0 +1,27 @@
+# Margin Notes: Flask API on :5000, Angular site on :8080.
+#   docker compose up -d --build      build the images and start everything
+#   docker compose up -d              start (builds first if the images do not exist yet)
+#   docker compose down               stop and remove
+# Optional BERT engine: see docker-compose.bert.yml
+name: margin-notes
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    image: margin-notes-backend:latest
+    ports:
+      - "5000:5000"
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    image: margin-notes-frontend:latest
+    ports:
+      - "8080:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped

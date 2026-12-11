@@ -1,0 +1,15 @@
+.git
+.github
+**/node_modules
+frontend/dist
+frontend/.angular
+frontend/public/model
+**/__pycache__
+**/.pytest_cache
+research/data
+research/outputs
+paper
+shuja
+*.pdf
+*.zip
+backend/models/bert

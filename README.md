@@ -57,6 +57,22 @@ The site needs no server: the logistic regression is re-implemented in TypeScrip
 **BERT** (about 420 MB) is not in git. After training with `research/train_bert.py`, put the output directory at
 `backend/models/bert/` (or set `BERT_DIR`), run `pip install -r backend/requirements-bert.txt`, and the API loads it.
 
+## Run with Docker
+
+```bash
+git clone https://github.com/232069shuja/devops-lab.git && cd devops-lab
+docker compose build          # build the two images (backend, frontend)
+docker compose up -d          # start them in the background
+```
+
+- Site: http://localhost:8080  (the logistic regression runs in your browser)
+- API: http://localhost:5000/health
+- Stop: `docker compose down`
+- Build and start in one step: `docker compose up -d --build`
+
+Optional BERT engine (needs the 418 MB weights in `backend/models/bert/`, which are not in git):
+`docker compose -f docker-compose.yml -f docker-compose.bert.yml up -d --build`
+
 ## Research code
 
 ```bash

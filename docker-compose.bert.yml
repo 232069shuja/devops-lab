@@ -1,0 +1,12 @@
+# Adds the fine-tuned BERT engine. Needs the weights at backend/models/bert/ (config.json, model.safetensors, tokenizer files);
+# they are not in git (418 MB). Use together with the main file:
+#   docker compose -f docker-compose.yml -f docker-compose.bert.yml up -d --build
+services:
+  backend:
+    build:
+      args:
+        WITH_BERT: "1"
+    image: margin-notes-backend:bert
+    volumes:
+      - ./backend/models:/app/backend/models:ro
+    mem_limit: 3g
