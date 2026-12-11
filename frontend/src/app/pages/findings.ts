@@ -4,7 +4,7 @@ type Est = [number, number]; // mean, 95% CI half-width across seeds
 interface Pair { lr: Est; bert: Est; diff: Est }
 interface Group { group: string; fpr: Pair; bpsn: Pair; seeds_bert_higher_fpr: number }
 type Ann = Record<string, { main: Est; control: Est }>;
-interface Findings { seeds: number[]; overall: ({ metric: string } & Pair)[]; groups: Group[]; annotators?: { lr: Ann; bert: Ann } }
+interface Findings { seeds: number[]; overall: ({ metric: string } & Pair)[]; groups: Group[]; annotators?: { lr: Ann; bert: Ann }; mitigation?: Record<string, Record<'pooled' | 'balanced' | 'liberal' | 'conservative', Est>> }
 
 const MAX = 0.36;
 const pos = (v: number) => Math.max(0, Math.min(100, (v / MAX) * 100));
@@ -145,6 +145,33 @@ const apos = (v: number) => Math.max(0, Math.min(100, ((v - A0) / (A1 - A0)) * 1
           See <a href="https://github.com/232069shuja/devops-lab/blob/main/research/LITERATURE.md">the literature check</a>.
         </p>
       }
+
+      @if (d.mitigation; as mt) {
+        <h2>Does balancing the raters help?</h2>
+        <p>
+          A natural fix is to build labels that give liberal and conservative raters equal weight instead of taking the usual
+          majority vote over all raters. We tested it, with logistic regression only (the BERT version could not be run).
+          The table shows how often each model wrongly flags a benign comment about a group, by how its training labels were built.
+        </p>
+        <div class="tblwrap"><table class="tbl">
+          <thead><tr><th scope="col">Group</th><th scope="col">Pooled (usual)</th><th scope="col">Balanced</th><th scope="col">Liberal only</th><th scope="col">Conservative only</th></tr></thead>
+          <tbody>
+            @for (g of mrows(); track g) {
+              <tr>
+                <th scope="row">{{ g }}</th>
+                <td class="num">{{ fmt(mt[g].pooled) }}</td><td class="num">{{ fmt(mt[g].balanced) }}</td>
+                <td class="num">{{ fmt(mt[g].liberal) }}</td><td class="num">{{ fmt(mt[g].conservative) }}</td>
+              </tr>
+            }
+          </tbody>
+        </table></div>
+        <p>
+          It does not remove the dependence on who labels. For white targets, pooled labels give {{ fmt(mt['race white'].pooled) }}, balanced
+          labels {{ fmt(mt['race white'].balanced) }}, and the single-group models bracket both ({{ fmt(mt['race white'].liberal) }} and {{ fmt(mt['race white'].conservative) }}).
+          Balanced labels move the model toward the conservative-label one. They also mark more comments hateful overall, so part of the shift is a
+          different threshold and not only a different mix of raters. There is no neutral label to recover: the pooled vote quietly reflects who was in the rater pool.
+        </p>
+      }
     } @else {
       <p class="mute">{{ failed() ? 'Could not load the results file.' : 'Loading results…' }}</p>
     }
@@ -159,6 +186,10 @@ export class FindingsPage {
   protected readonly aticks = [-0.12, -0.08, -0.04, 0, 0.04];
   protected readonly abs = Math.abs;
   protected readonly min = Math.min;
+  protected readonly mrows = computed(() => {
+    const m = this.data()?.mitigation;
+    return m ? Object.keys(m).sort((x, y) => m[y].pooled[0] - m[x].pooled[0]) : [];
+  });
   protected readonly arows = computed(() => {
     const a = this.data()?.annotators?.bert;
     return a ? Object.keys(a).sort((x, y) => a[x].main[0] - a[y].main[0]) : [];

@@ -14,8 +14,10 @@ The paper reports all 13 target groups (`HIDE` in `make_assets.py` is empty). Th
 ## Before submitting
 - Verify every reference (title, authors, venue, pages). Giorgi et al. (2025) has an incomplete author list; Dixon (2018),
   Borkan (2019) and the BERT paper are cited from memory.
-- Add the BERT mitigation results when the Colab run finishes (`make_assets.py` writes them to `generated/` automatically
-  once `research/outputs/mitigation/bert_*.csv` exists; then add the paragraph and update the abstract).
+- The balancing (mitigation) test was run with logistic regression only: the Colab GPU quota ran out before the BERT version
+  finished. To add it, run `research/mitigation_experiment.py run --backend bert --seeds 42 43 44` on a GPU, put the CSVs in
+  `research/outputs/mitigation/`, rerun `make_assets.py` and `build_paper.py`, and write the BERT paragraph (the `<!--bert-->`
+  block in `paper.md` then appears automatically).
 - Finish the literature review (see `../research/LITERATURE.md`). Read Al Kuwatly et al. 2020 in full.
 - Check the format your instructor requires; this draft is plain Markdown/Word, not a conference template.
 
