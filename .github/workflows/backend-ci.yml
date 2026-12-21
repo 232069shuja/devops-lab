@@ -1,0 +1,47 @@
+name: Backend CI (PHP)
+
+# Runs only when the PHP backend, or the model file it must reproduce, changes.
+on:
+  push:
+    branches: [main, develop, 'feature/**']
+    paths: ['backend-php/**', 'model/**', '.github/workflows/backend-ci.yml']
+  pull_request:
+    paths: ['backend-php/**', 'model/**', '.github/workflows/backend-ci.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  php:
+    name: Lint, PHPStan, PHPUnit
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend-php
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: curl, mbstring, pdo_mysql, pdo_sqlite
+          coverage: pcov
+          tools: composer:v2
+      - run: composer validate --strict --no-check-publish
+      - run: composer install --no-interaction --no-progress
+      - name: Syntax check (php -l)
+        run: composer lint
+      - name: Static analysis (PHPStan)
+        run: composer stan
+      - name: Unit tests (PHPUnit)
+        run: vendor/bin/phpunit --log-junit build/junit.xml --coverage-text --coverage-clover build/clover.xml
+      - name: Package the production build
+        run: |
+          composer install --no-dev --no-interaction --no-progress --optimize-autoloader
+          tar czf build/backend-php.tar.gz bin public src vendor composer.json composer.lock apache.conf
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backend-php
+          path: backend-php/build/
+          if-no-files-found: ignore
