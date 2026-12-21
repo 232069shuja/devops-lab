@@ -54,11 +54,9 @@ Tracks this project against *DevOps_Lab_SemesterVII_Project_Final.pdf* (5 module
 | Abstract of 200 to 250 words: problem, previous solutions, solution, results as statements | Done (about 220) |
 | "Limitations and Future Work" heading | Done (Section 8) |
 | DevOps pipeline under a logical heading | Done (Section 6) |
-| Anything after the point where the forwarded message was cut off | **Not seen** |
 
 ## Still needs a person
 
-- [ ] Send the rest of Sir's message, if there is more
 - [ ] Read the cited papers. The 15 new references were checked against arXiv records and abstracts only
 - [ ] Confirm the affiliation line and the target journal
 - [ ] Stop or terminate the EC2 instance after grading, so it does not cost money
