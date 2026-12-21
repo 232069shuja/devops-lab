@@ -1,0 +1,5 @@
+n=200 p50=3.3ms p95=3.6ms
+mn-frontend 12.02MiB / 1.861GiB
+mn-php 58.48MiB / 1.861GiB
+mn-db 149.7MiB / 1.861GiB
+mn-ml 63.7MiB / 1.861GiB
