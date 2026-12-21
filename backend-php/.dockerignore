@@ -1,0 +1,6 @@
+vendor/
+.phpunit.cache/
+.env
+.env.*
+*.log
+README.md
