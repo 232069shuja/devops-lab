@@ -132,3 +132,12 @@ details summary { cursor: pointer; }
   .dumb__axis { margin-left: 8.6rem; } .dumb__row { grid-template-columns: 8.6rem 1fr; } .dumb__name { font-size: 0.8rem; padding-right: 0.5rem; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* saved readings */
+.auth { max-width: 22rem; }
+input[type='password'] { width: 100%; font: inherit; color: inherit; background: transparent; border: 1px solid var(--line); padding: 0.55rem 0.7rem; }
+input[type='password']:focus { outline: none; border-color: var(--fg); }
+.btn { font: inherit; color: var(--bg); background: var(--fg); border: 0; padding: 0.5rem 1rem; margin: 0.9rem 1rem 0 0; cursor: pointer; }
+.btn:disabled { opacity: 0.4; cursor: default; }
+.callout h2 { margin-top: 0.4rem; }
+.saved__text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 1.1rem; }

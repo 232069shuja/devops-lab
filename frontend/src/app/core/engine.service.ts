@@ -1,7 +1,8 @@
 import { Injectable, computed, signal } from '@angular/core';
+import { callApi } from './api';
 import { LrModel, LrSpec, Mark, TermWeight } from './lr-model';
 
-/** browser = logistic regression running in this tab; server-* = the Flask API. */
+/** browser = logistic regression running in this tab; server-* = the PHP API, which calls the Python model service. */
 export type EngineId = 'browser' | 'server-lr' | 'server-bert';
 
 export interface Reading {
@@ -24,8 +25,8 @@ export type ServerState =
 
 export const ENGINE_LABEL: Record<EngineId, string> = {
   browser: 'logistic regression, in this browser',
-  'server-lr': 'logistic regression, via Flask',
-  'server-bert': 'fine-tuned BERT, via Flask',
+  'server-lr': 'logistic regression, via the PHP API',
+  'server-bert': 'fine-tuned BERT, via the PHP API',
 };
 
 const store = {
@@ -50,7 +51,7 @@ export class EngineService {
   readonly model = signal<LrModel | null>(null);
   readonly modelError = signal<string | null>(null);
   readonly engine = signal<EngineId>('browser');
-  readonly apiBase = signal(store.get('mn.api') ?? 'http://127.0.0.1:5000');
+  readonly apiBase = signal(store.get('mn.api') ?? new URL('api/php', document.baseURI).href);
   readonly server = signal<ServerState>({ kind: 'unchecked' });
   readonly spec = computed<LrSpec | null>(() => this.model()?.spec ?? null);
 
@@ -58,7 +59,10 @@ export class EngineService {
     const saved = store.get('mn.engine') as EngineId | null;
     if (saved && saved in ENGINE_LABEL) this.engine.set(saved);
     void this.loadModel();
-    if (this.engine() !== 'browser') void this.checkServer();
+    void this.checkServer().then(() => {
+      // First visit: use the PHP API when this site has one. A static host (GitHub Pages) stays on the browser engine.
+      if (!saved && this.server().kind === 'up') this.engine.set('server-lr');
+    });
   }
 
   private async loadModel() {
@@ -86,25 +90,15 @@ export class EngineService {
   async checkServer() {
     this.server.set({ kind: 'checking' });
     try {
-      const res = await fetch(`${this.apiBase()}/health`, { signal: AbortSignal.timeout(3000) });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const j = await res.json();
+      const j = await callApi<{ engines?: { bert?: boolean }; bert_status?: string }>(this.apiBase(), '/health', { timeoutMs: 5000 });
       this.server.set({ kind: 'up', bert: !!j.engines?.bert, bertStatus: String(j.bert_status ?? '') });
     } catch (e) {
       this.server.set({ kind: 'down', message: e instanceof Error ? e.message : 'unreachable' });
     }
   }
 
-  private async post<T>(path: string, body: unknown): Promise<T> {
-    const res = await fetch(`${this.apiBase()}${path}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(15000),
-    });
-    const j = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(j.error ?? `Server answered ${res.status}`);
-    return j as T;
+  private post<T>(path: string, body: unknown): Promise<T> {
+    return callApi<T>(this.apiBase(), path, { body });
   }
 
   async read(text: string, engine: EngineId = this.engine()): Promise<Reading> {
