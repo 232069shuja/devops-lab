@@ -74,7 +74,7 @@ export class ProbePage {
   });
   protected readonly over = computed(() => this.rows().filter((r) => r.probability >= this.threshold()).length);
   protected engineName() {
-    return { browser: 'logistic regression in this tab', 'server-lr': 'logistic regression on the Flask server', 'server-bert': 'fine-tuned BERT on the Flask server' }[this.eng.engine()];
+    return { browser: 'logistic regression in this tab', 'server-lr': 'logistic regression through the PHP API', 'server-bert': 'fine-tuned BERT through the PHP API' }[this.eng.engine()];
   }
 
   constructor() {

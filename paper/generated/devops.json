@@ -1,0 +1,15 @@
+{
+  "ec2_type": "t3.small",
+  "ec2_spec": "two virtual CPUs, 2 GB of memory",
+  "ci_php": "13 s",
+  "ci_front": "25 s",
+  "ci_ml": "7 s",
+  "ci_e2e": "84 s, of which 53 s build and start the containers",
+  "ec2_build": "95 s",
+  "ec2_mem": "284 MiB",
+  "lat_n": "200",
+  "lat_p50": "3.3 ms",
+  "lat_p95": "3.6 ms",
+  "ansible_changed": "0 of 4",
+  "sample_n": "2,000"
+}

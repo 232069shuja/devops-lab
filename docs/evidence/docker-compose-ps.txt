@@ -1,0 +1,5 @@
+NAME          IMAGE                             COMMAND                  SERVICE       CREATED         STATUS                   PORTS
+mn-db         mariadb:11.4                      "docker-entrypoint.s…"   db            3 minutes ago   Up 3 minutes (healthy)   3306/tcp
+mn-frontend   margin-notes/frontend:v1.0.0      "/docker-entrypoint.…"   frontend      3 minutes ago   Up 3 minutes (healthy)   0.0.0.0:8080->80/tcp, [::]:8080->80/tcp
+mn-ml         margin-notes/ml-service:v1.0.0    "gunicorn --bind 0.0…"   ml-service    3 minutes ago   Up 3 minutes (healthy)   5000/tcp
+mn-php        margin-notes/backend-php:v1.0.0   "docker-php-entrypoi…"   php-backend   2 minutes ago   Up 2 minutes (healthy)   127.0.0.1:8081->8080/tcp

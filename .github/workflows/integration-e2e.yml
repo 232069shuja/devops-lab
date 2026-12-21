@@ -1,0 +1,108 @@
+name: Integration and E2E gate
+
+# Builds and starts the whole stack with Docker Compose, then tests it end to end.
+# Both deploy jobs need the e2e job, so nothing is deployed when an assertion fails.
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: integration-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  e2e:
+    name: Full-stack E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create .env with throwaway passwords
+        run: |
+          sed -e "s/^DB_PASSWORD=.*/DB_PASSWORD=$(openssl rand -hex 16)/" \
+              -e "s/^DB_ROOT_PASSWORD=.*/DB_ROOT_PASSWORD=$(openssl rand -hex 16)/" .env.example > .env
+      - name: Build and start every container
+        run: docker compose up -d --build --wait --wait-timeout 240
+      - run: docker compose ps
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+      - name: Install Playwright
+        working-directory: e2e
+        run: npm ci && npx playwright install --with-deps chromium
+      - name: Integration and E2E tests
+        working-directory: e2e
+        env:
+          BASE_URL: http://localhost:8080
+          PHP_URL: http://localhost:8081
+        run: npx playwright test
+      - name: Outage test (PHP keeps answering without the model service)
+        run: |
+          docker compose stop ml-service
+          curl -fsS http://localhost:8080/api/php/predict -H 'Content-Type: application/json' \
+            -d '{"text":"you are a worthless idiot"}' | tee /dev/stderr | grep -q '"scored_by":"php-fallback"'
+      - name: Container logs
+        if: failure()
+        run: docker compose logs --no-color
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-report
+          path: |
+            e2e/playwright-report/
+            e2e/test-results/
+
+  deploy-pages:
+    name: Deploy static demo to GitHub Pages
+    needs: e2e
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run build -- --configuration production --base-href "/${{ github.event.repository.name }}/"
+        working-directory: frontend
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: frontend/dist/frontend/browser
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+  deploy-ec2:
+    name: Deploy to AWS EC2
+    needs: e2e
+    # Switched on by setting the repository variable EC2_HOST (and the secrets EC2_SSH_KEY and EC2_KNOWN_HOSTS).
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.EC2_HOST != ''
+    runs-on: ubuntu-latest
+    steps:
+      - name: Update the stack over SSH
+        env:
+          HOST: ${{ vars.EC2_HOST }}
+          SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/key && chmod 600 ~/.ssh/key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/key "ubuntu@$HOST" "cd devops-lab && git fetch -q origin main && git checkout -q --detach ${{ github.sha }} && docker compose up -d --build --wait"
+          curl -fsS --retry 5 --retry-delay 5 "http://$HOST/api/php/health"

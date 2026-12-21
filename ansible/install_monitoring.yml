@@ -1,0 +1,124 @@
+---
+# Idempotent runtime configuration & monitoring setup across all four application containers.
+# Uses ansible.builtin.raw with gather_facts: false so it works even on minimal
+# PHP/Nginx containers that do not ship a Python interpreter.
+#
+# Run:
+#   ansible-playbook -i ansible/inventory.ini ansible/install_monitoring.yml
+#
+# Verify idempotency (second run should report changed=0 for every container):
+#   ansible-playbook -i ansible/inventory.ini ansible/install_monitoring.yml
+
+- name: Install monitoring packages on Debian containers (model service, PHP API, database)
+  hosts: debian_containers
+  gather_facts: false
+  vars:
+    monitoring_packages:
+      - curl
+      - htop
+      - procps
+
+  tasks:
+    - name: Install missing monitoring packages via apt
+      ansible.builtin.raw: |
+        set -e
+        MISSING=""
+        for pkg in {{ monitoring_packages | join(' ') }}; do
+          if ! dpkg -s "$pkg" >/dev/null 2>&1; then
+            MISSING="$MISSING $pkg"
+          fi
+        done
+        if [ -n "$MISSING" ]; then
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends $MISSING
+          rm -rf /var/lib/apt/lists/*
+          echo "INSTALLED:$MISSING"
+        else
+          echo "ALREADY_INSTALLED"
+        fi
+      register: debian_install
+      changed_when: "'INSTALLED:' in debian_install.stdout"
+
+    - name: Verify Debian packages are installed
+      ansible.builtin.raw: |
+        set -e
+        for pkg in {{ monitoring_packages | join(' ') }}; do
+          dpkg -s "$pkg" | awk -v p="$pkg" '/^Status:/{s=$0} /^Version:/{print p": "$2" ("s")"}'
+        done
+      register: debian_verify
+      changed_when: false
+
+    - name: Display Debian package verification
+      ansible.builtin.debug:
+        var: debian_verify.stdout_lines
+
+- name: Install monitoring packages on Alpine containers (Angular Nginx frontend)
+  hosts: alpine_containers
+  gather_facts: false
+  vars:
+    monitoring_packages:
+      - curl
+      - htop
+      - procps
+
+  tasks:
+    - name: Install missing monitoring packages via apk
+      ansible.builtin.raw: |
+        set -e
+        MISSING=""
+        for pkg in {{ monitoring_packages | join(' ') }}; do
+          if ! apk info -e "$pkg" >/dev/null 2>&1; then
+            MISSING="$MISSING $pkg"
+          fi
+        done
+        if [ -n "$MISSING" ]; then
+          apk add --no-cache $MISSING
+          echo "INSTALLED:$MISSING"
+        else
+          echo "ALREADY_INSTALLED"
+        fi
+      register: alpine_install
+      changed_when: "'INSTALLED:' in alpine_install.stdout"
+
+    - name: Verify Alpine packages are installed
+      ansible.builtin.raw: |
+        set -e
+        for pkg in {{ monitoring_packages | join(' ') }}; do
+          apk info -v "$pkg"
+        done
+      register: alpine_verify
+      changed_when: false
+
+    - name: Display Alpine package verification
+      ansible.builtin.debug:
+        var: alpine_verify.stdout_lines
+
+- name: Verify monitoring tools and service health across all containers
+  hosts: app_containers
+  gather_facts: false
+
+  tasks:
+    - name: Verify curl, htop, and ps binaries are available
+      ansible.builtin.raw: |
+        set -e
+        curl --version | head -n 1
+        htop --version | head -n 1
+        ps --version 2>&1 | head -n 1
+      register: bin_check
+      changed_when: false
+
+    - name: Probe container health endpoint with curl
+      ansible.builtin.raw: |
+        set -e
+        curl -fsS -m 5 -o /dev/null -w "%{http_code}\n" "{{ health_url }}"
+      register: health_check
+      changed_when: false
+      when: health_url is defined
+
+    - name: Report container status
+      ansible.builtin.debug:
+        msg:
+          - "container={{ inventory_hostname }}"
+          - "health={{ (health_url ~ ' -> HTTP ' ~ (health_check.stdout | trim)) if health_url is defined else 'no HTTP endpoint (database)' }}"
+          - "tools={{ bin_check.stdout_lines }}"
