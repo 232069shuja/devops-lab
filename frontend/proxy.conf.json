@@ -1,8 +1,8 @@
 {
-  "/api": {
-    "target": "http://127.0.0.1:5000",
+  "/api/php": {
+    "target": "http://127.0.0.1:8081",
     "secure": false,
     "changeOrigin": true,
-    "pathRewrite": { "^/api": "" }
+    "pathRewrite": { "^/api/php": "" }
   }
 }

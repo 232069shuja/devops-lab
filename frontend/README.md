@@ -7,7 +7,7 @@ Angular 21 single-page app: a hate-speech classifier you can read over the shoul
 - **Findings**: the five-seed comparison of logistic regression vs fine-tuned BERT.
 
 The logistic regression runs in the browser from `model/lr_model.json` (copied in by `npm run sync-model`,
-which `start` and `build` call automatically). Optionally point the **Engine** menu at the Flask API in `../backend`
+which `start` and `build` call automatically). Optionally point the **Engine** menu at the PHP API in `../backend`
 for server-side scoring and BERT.
 
 ```bash

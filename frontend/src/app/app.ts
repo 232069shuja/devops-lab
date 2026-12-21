@@ -13,6 +13,7 @@ import { ENGINE_LABEL, EngineId, EngineService } from './core/engine.service';
         <a routerLink="/read" routerLinkActive="on">Read</a>
         <a routerLink="/probe" routerLinkActive="on">Probe</a>
         <a routerLink="/findings" routerLinkActive="on">Findings</a>
+        <a routerLink="/saved" routerLinkActive="on">Saved</a>
       </nav>
       <details class="engine">
         <summary>Engine: {{ label() }}</summary>
@@ -47,8 +48,8 @@ export class App {
   protected readonly eng = inject(EngineService);
   protected readonly engines: { id: EngineId; text: string }[] = [
     { id: 'browser', text: 'This browser (logistic regression, works offline)' },
-    { id: 'server-lr', text: 'Flask API: logistic regression' },
-    { id: 'server-bert', text: 'Flask API: fine-tuned BERT (needs weights on the server)' },
+    { id: 'server-lr', text: 'PHP API: logistic regression' },
+    { id: 'server-bert', text: 'PHP API: fine-tuned BERT (needs weights on the server)' },
   ];
 
   protected label() {
@@ -64,7 +65,7 @@ export class App {
       case 'checking':
         return 'Checking…';
       case 'down':
-        return `Cannot reach ${this.eng.apiBase()} (${s.message}). Start it with: python backend/app.py`;
+        return `Cannot reach ${this.eng.apiBase()} (${s.message}). Start the stack with: docker compose up -d`;
       case 'up':
         return s.bert ? 'Server is up. BERT is loaded.' : `Server is up. BERT is not loaded (${s.bertStatus}).`;
       default:
