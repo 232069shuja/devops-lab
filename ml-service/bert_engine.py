@@ -1,7 +1,7 @@
 """Optional BERT engine. Loaded only if weights are present and torch/transformers import.
 
 Weights (about 420 MB) are not stored in git. Put the fine-tuned model directory (the one written
-by research/train_bert.py: config.json, model.safetensors, tokenizer files) at backend/models/bert/,
+by research/train_bert.py: config.json, model.safetensors, tokenizer files) at ml-service/models/bert/,
 or point BERT_DIR at it, then: pip install -r requirements-bert.txt
 """
 import os

@@ -26,5 +26,18 @@ frontend/public/model/
 
 # Angular build output
 frontend/dist/
-backend/models/bert/
+ml-service/models/bert/
 bert_model.zip
+
+# Secrets
+.env
+*.pem
+
+# PHP
+backend-php/vendor/
+backend-php/.phpunit.cache/
+
+# E2E
+e2e/node_modules/
+e2e/test-results/
+e2e/playwright-report/

@@ -7,7 +7,7 @@ import pytest
 import app as app_module
 
 MODEL_DIR = Path(__file__).resolve().parents[2] / "model"
-pytestmark = pytest.mark.skipif(app_module.BERT is None, reason="no BERT weights at backend/models/bert")
+pytestmark = pytest.mark.skipif(app_module.BERT is None, reason="no BERT weights at ml-service/models/bert")
 
 
 @pytest.fixture()

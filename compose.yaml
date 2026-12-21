@@ -1,0 +1,94 @@
+# Margin Notes: Angular UI -> PHP API -> Python model service, plus MariaDB.
+#   cp .env.example .env     then set the two passwords
+#   docker compose up -d --build
+# Only the UI is public. Nginx forwards /api/php/ to the PHP API; the PHP port is bound to this machine for
+# development and CORS tests. The model service and database have no published ports.
+name: margin-notes-capstone
+
+services:
+  db:
+    image: mariadb:11.4
+    container_name: mn-db
+    command: ["--innodb-buffer-pool-size=64M", "--performance-schema=OFF", "--max-connections=60"]
+    environment:
+      MARIADB_DATABASE: ${DB_NAME:-margin_notes}
+      MARIADB_USER: ${DB_USER:-margin}
+      MARIADB_PASSWORD: ${DB_PASSWORD:?Copy .env.example to .env and set DB_PASSWORD}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Copy .env.example to .env and set DB_ROOT_PASSWORD}
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      start_period: 40s
+      retries: 12
+    networks: [margin-net]
+    restart: unless-stopped
+
+  ml-service:
+    build:
+      context: ./ml-service
+      additional_contexts:
+        model: ./model
+      tags:
+        - margin-notes/ml-service:latest
+    image: margin-notes/ml-service:${APP_VERSION:-v1.0.0}
+    container_name: mn-ml
+    environment:
+      LR_MODEL: ${LR_MODEL_PATH:-/app/model/lr_model.json}
+    networks: [margin-net]
+    restart: unless-stopped
+
+  php-backend:
+    build:
+      context: ./backend-php
+      additional_contexts:
+        model: ./model
+      tags:
+        - margin-notes/backend-php:latest
+    image: margin-notes/backend-php:${APP_VERSION:-v1.0.0}
+    container_name: mn-php
+    ports:
+      - "${PHP_BIND:-127.0.0.1}:${PHP_PORT:-8081}:8080"
+    environment:
+      LR_MODEL: ${LR_MODEL_PATH:-/app/model/lr_model.json}
+      ML_SERVICE_URL: ${ML_SERVICE_URL:-http://ml-service:5000}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:4200}
+      DB_HOST: ${DB_HOST:-db}
+      DB_PORT: ${DB_PORT:-3306}
+      DB_NAME: ${DB_NAME:-margin_notes}
+      DB_USER: ${DB_USER:-margin}
+      DB_PASSWORD: ${DB_PASSWORD:?Copy .env.example to .env and set DB_PASSWORD}
+    depends_on:
+      db:
+        condition: service_healthy
+      ml-service:
+        condition: service_healthy
+    networks: [margin-net]
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      additional_contexts:
+        model: ./model
+      tags:
+        - margin-notes/frontend:latest
+    image: margin-notes/frontend:${APP_VERSION:-v1.0.0}
+    container_name: mn-frontend
+    ports:
+      - "${WEB_PORT:-80}:80"
+    depends_on:
+      php-backend:
+        condition: service_healthy
+    networks: [margin-net]
+    restart: unless-stopped
+
+networks:
+  margin-net:
+    name: margin-net
+    driver: bridge
+
+volumes:
+  db-data:
