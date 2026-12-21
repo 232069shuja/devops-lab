@@ -1,0 +1,224 @@
+community.docker 3.7.0  
+ansible [core 2.16.3]
+
+########## EC2 RUN 1
+
+PLAY [Install monitoring packages on Debian containers (model service, PHP API, database)] ***
+
+TASK [Install missing monitoring packages via apt] *****************************
+changed: [mn-php]
+changed: [mn-ml]
+changed: [mn-db]
+
+TASK [Verify Debian packages are installed] ************************************
+ok: [mn-php]
+ok: [mn-db]
+ok: [mn-ml]
+
+TASK [Display Debian package verification] *************************************
+ok: [mn-ml] => {
+    "debian_verify.stdout_lines": [
+        "curl: 8.14.1-2+deb13u7 (Status: install ok installed)",
+        "htop: 3.4.1-5 (Status: install ok installed)",
+        "procps: 2:4.0.4-9 (Status: install ok installed)"
+    ]
+}
+ok: [mn-php] => {
+    "debian_verify.stdout_lines": [
+        "curl: 8.14.1-2+deb13u7 (Status: install ok installed)",
+        "htop: 3.4.1-5 (Status: install ok installed)",
+        "procps: 2:4.0.4-9 (Status: install ok installed)"
+    ]
+}
+ok: [mn-db] => {
+    "debian_verify.stdout_lines": [
+        "curl: 8.5.0-2ubuntu10.17 (Status: install ok installed)",
+        "htop: 3.3.0-4build1 (Status: install ok installed)",
+        "procps: 2:4.0.4-4ubuntu3.3 (Status: install ok installed)"
+    ]
+}
+
+PLAY [Install monitoring packages on Alpine containers (Angular Nginx frontend)] ***
+
+TASK [Install missing monitoring packages via apk] *****************************
+changed: [mn-frontend]
+
+TASK [Verify Alpine packages are installed] ************************************
+ok: [mn-frontend]
+
+TASK [Display Alpine package verification] *************************************
+ok: [mn-frontend] => {
+    "alpine_verify.stdout_lines": [
+        "curl: URL retrival utility and library",
+        "curl: https://curl.se/",
+        "curl: 246 KiB",
+        "htop: Interactive process viewer",
+        "htop: https://htop.dev/",
+        "htop: 269 KiB",
+        "procps-ng: Utilities for monitoring your system and processes on your system",
+        "procps-ng: https://gitlab.com/procps-ng/procps",
+        "procps-ng: 521 KiB"
+    ]
+}
+
+PLAY [Verify monitoring tools and service health across all containers] ********
+
+TASK [Verify curl, htop, and ps binaries are available] ************************
+ok: [mn-ml]
+ok: [mn-php]
+ok: [mn-db]
+ok: [mn-frontend]
+
+TASK [Probe container health endpoint with curl] *******************************
+skipping: [mn-db]
+ok: [mn-ml]
+ok: [mn-frontend]
+ok: [mn-php]
+
+TASK [Report container status] *************************************************
+ok: [mn-ml] => {
+    "msg": [
+        "container=mn-ml",
+        "health=http://127.0.0.1:5000/health -> HTTP 200",
+        "tools=['curl 8.14.1 (x86_64-pc-linux-gnu) libcurl/8.14.1 OpenSSL/3.5.10 zlib/1.3.1 brotli/1.1.0 zstd/1.5.7 libidn2/2.3.8 libpsl/0.21.2 libssh2/1.11.1 nghttp2/1.64.0 nghttp3/1.8.0 librtmp/2.3 OpenLDAP/2.6.10', 'htop 3.4.1', 'ps from procps-ng 4.0.4']"
+    ]
+}
+ok: [mn-db] => {
+    "msg": [
+        "container=mn-db",
+        "health=no HTTP endpoint (database)",
+        "tools=['curl 8.5.0 (x86_64-pc-linux-gnu) libcurl/8.5.0 OpenSSL/3.0.13 zlib/1.3 brotli/1.1.0 zstd/1.5.5 libidn2/2.3.7 libpsl/0.21.2 (+libidn2/2.3.7) libssh/0.10.6/openssl/zlib nghttp2/1.59.0 librtmp/2.3 OpenLDAP/2.6.10', 'htop 3.3.0', 'ps from procps-ng 4.0.4']"
+    ]
+}
+ok: [mn-php] => {
+    "msg": [
+        "container=mn-php",
+        "health=http://127.0.0.1:8080/health -> HTTP 200",
+        "tools=['curl 8.14.1 (x86_64-pc-linux-gnu) libcurl/8.14.1 OpenSSL/3.5.10 zlib/1.3.1 brotli/1.1.0 zstd/1.5.7 libidn2/2.3.8 libpsl/0.21.2 libssh2/1.11.1 nghttp2/1.64.0 nghttp3/1.8.0 librtmp/2.3 OpenLDAP/2.6.10', 'htop 3.4.1', 'ps from procps-ng 4.0.4']"
+    ]
+}
+ok: [mn-frontend] => {
+    "msg": [
+        "container=mn-frontend",
+        "health=http://127.0.0.1/ -> HTTP 200",
+        "tools=['curl 8.12.1 (x86_64-alpine-linux-musl) libcurl/8.12.1 OpenSSL/3.3.3 zlib/1.3.1 brotli/1.1.0 zstd/1.5.6 c-ares/1.34.5 libidn2/2.3.7 libpsl/0.21.5 nghttp2/1.64.0', 'htop 3.3.0', 'ps from procps-ng 4.0.4']"
+    ]
+}
+
+PLAY RECAP *********************************************************************
+mn-db                      : ok=5    changed=1    unreachable=0    failed=0    skipped=1    rescued=0    ignored=0   
+mn-frontend                : ok=6    changed=1    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+mn-ml                      : ok=6    changed=1    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+mn-php                     : ok=6    changed=1    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+
+
+########## EC2 RUN 2
+
+PLAY [Install monitoring packages on Debian containers (model service, PHP API, database)] ***
+
+TASK [Install missing monitoring packages via apt] *****************************
+ok: [mn-php]
+ok: [mn-ml]
+ok: [mn-db]
+
+TASK [Verify Debian packages are installed] ************************************
+ok: [mn-ml]
+ok: [mn-db]
+ok: [mn-php]
+
+TASK [Display Debian package verification] *************************************
+ok: [mn-ml] => {
+    "debian_verify.stdout_lines": [
+        "curl: 8.14.1-2+deb13u7 (Status: install ok installed)",
+        "htop: 3.4.1-5 (Status: install ok installed)",
+        "procps: 2:4.0.4-9 (Status: install ok installed)"
+    ]
+}
+ok: [mn-php] => {
+    "debian_verify.stdout_lines": [
+        "curl: 8.14.1-2+deb13u7 (Status: install ok installed)",
+        "htop: 3.4.1-5 (Status: install ok installed)",
+        "procps: 2:4.0.4-9 (Status: install ok installed)"
+    ]
+}
+ok: [mn-db] => {
+    "debian_verify.stdout_lines": [
+        "curl: 8.5.0-2ubuntu10.17 (Status: install ok installed)",
+        "htop: 3.3.0-4build1 (Status: install ok installed)",
+        "procps: 2:4.0.4-4ubuntu3.3 (Status: install ok installed)"
+    ]
+}
+
+PLAY [Install monitoring packages on Alpine containers (Angular Nginx frontend)] ***
+
+TASK [Install missing monitoring packages via apk] *****************************
+ok: [mn-frontend]
+
+TASK [Verify Alpine packages are installed] ************************************
+ok: [mn-frontend]
+
+TASK [Display Alpine package verification] *************************************
+ok: [mn-frontend] => {
+    "alpine_verify.stdout_lines": [
+        "curl: URL retrival utility and library",
+        "curl: https://curl.se/",
+        "curl: 246 KiB",
+        "htop: Interactive process viewer",
+        "htop: https://htop.dev/",
+        "htop: 269 KiB",
+        "procps-ng: Utilities for monitoring your system and processes on your system",
+        "procps-ng: https://gitlab.com/procps-ng/procps",
+        "procps-ng: 521 KiB"
+    ]
+}
+
+PLAY [Verify monitoring tools and service health across all containers] ********
+
+TASK [Verify curl, htop, and ps binaries are available] ************************
+ok: [mn-php]
+ok: [mn-ml]
+ok: [mn-db]
+ok: [mn-frontend]
+
+TASK [Probe container health endpoint with curl] *******************************
+skipping: [mn-db]
+ok: [mn-ml]
+ok: [mn-frontend]
+ok: [mn-php]
+
+TASK [Report container status] *************************************************
+ok: [mn-db] => {
+    "msg": [
+        "container=mn-db",
+        "health=no HTTP endpoint (database)",
+        "tools=['curl 8.5.0 (x86_64-pc-linux-gnu) libcurl/8.5.0 OpenSSL/3.0.13 zlib/1.3 brotli/1.1.0 zstd/1.5.5 libidn2/2.3.7 libpsl/0.21.2 (+libidn2/2.3.7) libssh/0.10.6/openssl/zlib nghttp2/1.59.0 librtmp/2.3 OpenLDAP/2.6.10', 'htop 3.3.0', 'ps from procps-ng 4.0.4']"
+    ]
+}
+ok: [mn-ml] => {
+    "msg": [
+        "container=mn-ml",
+        "health=http://127.0.0.1:5000/health -> HTTP 200",
+        "tools=['curl 8.14.1 (x86_64-pc-linux-gnu) libcurl/8.14.1 OpenSSL/3.5.10 zlib/1.3.1 brotli/1.1.0 zstd/1.5.7 libidn2/2.3.8 libpsl/0.21.2 libssh2/1.11.1 nghttp2/1.64.0 nghttp3/1.8.0 librtmp/2.3 OpenLDAP/2.6.10', 'htop 3.4.1', 'ps from procps-ng 4.0.4']"
+    ]
+}
+ok: [mn-php] => {
+    "msg": [
+        "container=mn-php",
+        "health=http://127.0.0.1:8080/health -> HTTP 200",
+        "tools=['curl 8.14.1 (x86_64-pc-linux-gnu) libcurl/8.14.1 OpenSSL/3.5.10 zlib/1.3.1 brotli/1.1.0 zstd/1.5.7 libidn2/2.3.8 libpsl/0.21.2 libssh2/1.11.1 nghttp2/1.64.0 nghttp3/1.8.0 librtmp/2.3 OpenLDAP/2.6.10', 'htop 3.4.1', 'ps from procps-ng 4.0.4']"
+    ]
+}
+ok: [mn-frontend] => {
+    "msg": [
+        "container=mn-frontend",
+        "health=http://127.0.0.1/ -> HTTP 200",
+        "tools=['curl 8.12.1 (x86_64-alpine-linux-musl) libcurl/8.12.1 OpenSSL/3.3.3 zlib/1.3.1 brotli/1.1.0 zstd/1.5.6 c-ares/1.34.5 libidn2/2.3.7 libpsl/0.21.5 nghttp2/1.64.0', 'htop 3.3.0', 'ps from procps-ng 4.0.4']"
+    ]
+}
+
+PLAY RECAP *********************************************************************
+mn-db                      : ok=5    changed=0    unreachable=0    failed=0    skipped=1    rescued=0    ignored=0   
+mn-frontend                : ok=6    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+mn-ml                      : ok=6    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+mn-php                     : ok=6    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+

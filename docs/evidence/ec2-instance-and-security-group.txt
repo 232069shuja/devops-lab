@@ -1,0 +1,21 @@
+$ aws ec2 describe-instances
+-------------------------------------------
+|            DescribeInstances            |
++-----------+-----------------------------+
+|  IMDSv2   |  required                   |
+|  Launched |  2026-12-21T22:39:40+00:00  |
+|  PublicIp |  52.65.217.29               |
+|  State    |  running                    |
+|  Type     |  t3.small                   |
+|  Zone     |  ap-southeast-2b            |
++-----------+-----------------------------+
+
+$ aws ec2 describe-security-groups   (administrator address masked)
+----------------------------------------------------------
+|                 DescribeSecurityGroups                 |
++------+-----------+------------------+------------------+
+| Port | Protocol  |     Purpose      |     Source       |
++------+-----------+------------------+------------------+
+|  80  |  tcp      |  Web UI and API  |  0.0.0.0/0       |
+|  22  |  tcp      |  Admin SSH       |  <admin-ip>/32     |
++------+-----------+------------------+------------------+
