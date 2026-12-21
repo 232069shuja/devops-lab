@@ -6,7 +6,7 @@
   [@key; @key2]        numbered citation, numbered by first appearance (IEEE style)
 
 Outputs:  paper.rendered.md   readable text with numeric citations
-          ieee/paper.tex      IEEEtran conference source (+ ieee/figures/) for Overleaf or any LaTeX install
+          ieee/paper.tex      IEEEtran journal source (+ ieee/figures/) for Overleaf or any LaTeX install
           paper.docx          two-column IEEE-styled Word file
 Run from this folder after make_assets.py:  python build_paper.py
 """
@@ -25,9 +25,9 @@ from docx.oxml.ns import qn
 from docx.shared import Inches, Pt
 
 GEN = Path("generated")
-N = json.loads((GEN / "numbers.json").read_text())
+N = json.loads((GEN / "numbers.json").read_text(encoding="utf-8"))
 KEYWORDS = "hate speech detection, annotator bias, unintended bias, false positives, label aggregation, BERT"
-AFFILIATION = ""  # fill in, e.g. "Department of Software Engineering, Air University, Islamabad, Pakistan"
+AFFILIATION = "Department of Creative Technologies, Air University, Pakistan"
 
 
 # ------------------------------------------------------------------ 1. resolve placeholders
@@ -35,19 +35,21 @@ def include(m):
     name, optional = m.group(2), m.group(1) == "?"
     f = GEN / name
     if f.exists():
-        return f.read_text().strip()
+        return f.read_text(encoding="utf-8").strip()
     if optional:
         return f"[Not yet available: {name}]"
     sys.exit(f"missing required include: {name}")
 
 
-raw_md = Path("paper.md").read_text()
+raw_md = Path("paper.md").read_text(encoding="utf-8")
 # blocks that only exist once their data does: <!--bert--> ... <!--/bert-->
 if (GEN / "table_mitigation_gap_bert.md").exists():
     raw_md = raw_md.replace("<!--bert-->", "").replace("<!--/bert-->", "")
 else:
     raw_md = re.sub(r"<!--bert-->.*?<!--/bert-->", "", raw_md, flags=re.S)
 text = re.sub(r"\{\{include(\??):([^}]+)\}\}", include, raw_md)
+D = json.loads((GEN / "devops.json").read_text(encoding="utf-8"))  # measured on GitHub Actions and EC2, see docs/evidence
+text = re.sub(r"\{\{d:([^}]+)\}\}", lambda m: D[m.group(1)], text)
 missing = set()
 
 
@@ -143,14 +145,15 @@ def cite_md(s):
     return re.sub(r"\[@([^\]]+)\]", lambda m: ", ".join(f"[{number[k]}]" for k in re.findall(r"@?(\w+)", m.group(1))), s)
 
 
-Path("paper.rendered.md").write_text(cite_md(text))
+Path("paper.rendered.md").write_text(cite_md(text), encoding="utf-8")
 
 # ------------------------------------------------------------------ 3. LaTeX
 SPECIAL = [("&", r"\&"), ("%", r"\%"), ("#", r"\#"), ("_", r"\_"), ("$", r"\$"), ("±", r"$\pm$"), ("→", r"$\rightarrow$"),
-           ("≥", r"$\geq$"), ("−", "$-$"), ("×", r"$\times$"), ("<", "$<$"), (">", "$>$")]
+           ("≥", r"$\geq$"), ("−", "$-$"), ("×", r"$\times$"), ("<", "$<$"), (">", "$>$"), ("ö", r"\"{o}"), ("í", r"\'{\i}")]
 
 
 def esc(s):
+    s = re.sub(r'"([^"]+)"', r"``\1''", s)  # LaTeX quotation marks
     for a, b in SPECIAL:
         s = s.replace(a, b)
     return re.sub(r"(?<![\w$\\])-(?=\d)", "$-$", s)
@@ -174,14 +177,14 @@ def tex_inline(s):
     return re.sub(r"@@CITE\{([^}]*)\}@@", r"\\cite{\1}", "".join(out))
 
 
-tex = [r"\documentclass[conference]{IEEEtran}", r"\usepackage[utf8]{inputenc}", r"\usepackage{graphicx}", r"\usepackage{amsmath}",
-       r"\usepackage{cite}", r"\usepackage{textcomp}", "", r"\begin{document}", ""]
+tex = [r"\documentclass[journal]{IEEEtran}", r"\usepackage[utf8]{inputenc}", r"\usepackage{graphicx}", r"\usepackage{amsmath}",
+       r"\usepackage{cite}", r"\usepackage{textcomp}", r"\usepackage{array}", r"\usepackage{url}", "", r"\begin{document}", ""]
 title = next(b[1] for b in blocks if b[0] == "title")
 author = next((b[1] for b in blocks if b[0] == "p" and b[1].startswith("Shuja")), "")
 am = re.match(r"(.*?) \((\d+)\), (.*?)\.", author)
 name, reg, klass = am.groups() if am else ("Author", "", "")
 tex += [r"\title{" + tex_inline(title) + "}",
-        r"\author{\IEEEauthorblockN{" + esc(name) + r"}\IEEEauthorblockA{" + esc(f"Reg. {reg}, {klass}") + (r"\\" + esc(AFFILIATION) if AFFILIATION else "") + "}}",
+        r"\author{" + esc(name) + r"\thanks{" + esc(f"{name} (Reg. {reg}, {klass}) is with the {AFFILIATION}.") + "}}",
         r"\maketitle", ""]
 body = [b for b in blocks if b[0] != "title" and not (b[0] == "p" and b[1].startswith("Shuja"))]
 k = 0
@@ -192,10 +195,7 @@ while k < len(body):
         k += 1
         tex += [r"\begin{abstract}", tex_inline(body[k][1]), r"\end{abstract}", "", r"\begin{IEEEkeywords}", esc(KEYWORDS), r"\end{IEEEkeywords}", ""]
     elif b[0] == "h1u" and b[1] == "References":
-        tex += [r"\begin{thebibliography}{99}"]
-        for key in order:
-            tex.append(r"\bibitem{" + key + "} " + tex_inline(refs[key]))
-        tex += [r"\end{thebibliography}"]
+        tex += [r"\bibliographystyle{IEEEtran}", r"\bibliography{references}"]
         break
     elif b[0] == "h1u":
         tex.append(r"\section*{" + esc(b[1]) + "}")
@@ -209,12 +209,15 @@ while k < len(body):
         tex += [r"\begin{itemize}"] + [r"\item " + tex_inline(x) for x in b[1]] + [r"\end{itemize}", ""]
     elif b[0] == "img":
         fignum += 1
-        tex += [r"\begin{figure}[t]", r"\centering", r"\includegraphics[width=\columnwidth]{" + b[2] + "}", r"\caption{" + tex_inline(b[1]) + "}", r"\end{figure}", ""]
+        env, width = ("figure*", r"0.86\textwidth") if "fig_" in b[2] else ("figure", r"\columnwidth")  # block diagrams span both columns
+        tex += [rf"\begin{{{env}}}[t]", r"\centering", rf"\includegraphics[width={width}]{{" + b[2] + "}", r"\caption{" + tex_inline(b[1]) + "}", rf"\end{{{env}}}", ""]
     elif b[0] == "table":
         rows, cap = b[1], b[2]
         cols = len(rows[0])
+        wide = max(len(c) for r in rows for c in r) > 55 and cols > 2  # prose table: wrap the cells
+        spec = "".join(r">{\raggedright\arraybackslash}p{%.3f\textwidth}" % (0.94 / cols) for _ in range(cols)) if wide else "l" + "c" * (cols - 1)
         tex += [r"\begin{table*}[t]", r"\caption{" + tex_inline(cap) + "}", r"\centering", r"\scriptsize", r"\setlength{\tabcolsep}{3pt}",
-                r"\begin{tabular}{l" + "c" * (cols - 1) + "}", r"\hline"]
+                r"\begin{tabular}{" + spec + "}", r"\hline"]
         for r_i, row in enumerate(rows):
             tex.append(" & ".join(tex_inline(c) for c in row) + r" \\" + (r" \hline" if r_i == 0 else ""))
         tex += [r"\hline", r"\end{tabular}", r"\end{table*}", ""]
@@ -224,13 +227,13 @@ Path("ieee/figures").mkdir(parents=True, exist_ok=True)
 for f in Path("figures").glob("*.png"):
     shutil.copy(f, Path("ieee/figures") / f.name)
 tex_src = "\n".join(tex) + "\n"
-Path("ieee/paper.tex").write_text(tex_src)
+Path("ieee/paper.tex").write_text(tex_src, encoding="utf-8")
 
 # lint: no compiler is available here, so check for the usual mistakes
 problems = []
 if tex_src.count("{") != tex_src.count("}"):
     problems.append("unbalanced braces")
-for env in ("table*", "figure", "itemize", "abstract", "IEEEkeywords", "thebibliography", "tabular", "document"):
+for env in ("table*", "figure", "itemize", "abstract", "IEEEkeywords", "figure*", "tabular", "document"):
     if tex_src.count(r"\begin{" + env + "}") != tex_src.count(r"\end{" + env + "}"):
         problems.append(f"unbalanced environment {env}")
 body_only = re.sub(r"\\begin\{tabular\}.*?\\end\{tabular\}", "", tex_src, flags=re.S)
@@ -240,8 +243,8 @@ non_ascii = sorted({c for c in tex_src if ord(c) > 127})
 if non_ascii:
     problems.append(f"non-ASCII characters left: {non_ascii}")
 for key in order:
-    if f"\\bibitem{{{key}}}" not in tex_src:
-        problems.append(f"missing bibitem {key}")
+    if f"{{{key}," not in Path("ieee/references.bib").read_text(encoding="utf-8"):
+        problems.append(f"missing from references.bib: {key}")
 if "{{" in tex_src or "@@" in tex_src:
     problems.append("unresolved placeholder")
 if problems:
@@ -451,7 +454,7 @@ while k < len(body):
         parts.append(f"<div class='tab'><div class='tcap'>Table {roman(n_t)}</div><div class='tsub'>{hinline(cap)}</div><table><thead>{head}</thead><tbody>{trs}</tbody></table></div>")
     k += 1
 parts.append("</div>")
-Path("paper.html").write_text("\n".join(parts))
+Path("paper.html").write_text("\n".join(parts), encoding="utf-8")
 chrome = _sh.which("chromium") or _sh.which("google-chrome") or _sh.which("chrome")
 if chrome:
     r = subprocess.run([chrome, "--headless", "--no-sandbox", "--disable-gpu", "--user-data-dir=/tmp/claude-1000/chrome-pdf", "--no-pdf-header-footer",
